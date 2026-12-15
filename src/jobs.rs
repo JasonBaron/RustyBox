@@ -127,6 +127,13 @@ impl Job {
         {
             return;
         }
+        // Transfer callbacks report the current step alongside every byte update.
+        // Keep progress events, but only record a step when the description changes.
+        if let Event::Step { msg } = &ev
+            && *msg == g.step
+        {
+            return;
+        }
         match &ev {
             Event::Progress { pct } => g.pct = *pct,
             Event::Step { msg } => g.step = msg.clone(),
@@ -659,6 +666,28 @@ mod tests {
         j.progress(10.0);
         j.progress(10.0);
         assert_eq!(j.summary().events, before + 1);
+    }
+
+    #[test]
+    fn unchanged_steps_are_not_repeated_between_progress_updates() {
+        let jobs = Jobs::default();
+        let j = jobs.create("t", "transfer", vec![]).unwrap();
+        j.step("Uploading Data0000");
+        for pct in [1.0, 2.0, 3.0] {
+            j.progress(pct);
+            j.step("Uploading Data0000");
+        }
+        j.step("Verifying Data0000");
+        j.step("Uploading Data0000");
+        let steps: Vec<_> = j.events_since(0).0.into_iter().filter_map(|ev| {
+            if let Event::Step { msg } = ev {
+                Some(msg)
+            } else {
+                None
+            }
+        }).collect();
+        assert_eq!(steps, vec!["Uploading Data0000", "Verifying Data0000", "Uploading Data0000"]);
+        assert_eq!(j.summary().pct, 3.0);
     }
 
     #[tokio::test]
