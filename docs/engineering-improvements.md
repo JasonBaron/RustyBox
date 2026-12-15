@@ -42,3 +42,26 @@ Source review of the local v0.15.6 fork, December 14, 2026. This is an implement
 - `tests/job_follower.mjs`: exercises scheduled reconnect cancellation and navigation during catch-up. Run with `node tests/job_follower.mjs`.
 - Rust regression added alongside existing job tests. Run `cargo fmt --check` and `cargo test --locked jobs::tests` on a Rust-enabled host. Cargo is unavailable locally and the local Docker daemon is stopped, so compilation and Rust test results are unverified.
 - No deployment, live-console transfer, library mutation or container upgrade was performed.
+
+## Local Docker test procedure
+
+Run `./scripts/test-docker.sh` from the checkout. It installs rustfmt in a disposable
+Rust container, checks formatting, runs the locked Rust suite, then runs the browser
+regression in a Node container. Docker cache volumes preserve dependencies and build
+outputs. No production mounts or credentials are passed into these containers.
+
+Use `bash -c`, not `bash -lc`, for commands in the Rust image: the login shell loses
+the image's Cargo PATH. The slim image requires `rustup component add rustfmt`.
+The initial build failure was a stale application version in Cargo.lock (0.15.5
+instead of Cargo.toml's 0.15.6); dependency versions did not need to change.
+
+### Follow-up validation, December 15, 2026
+
+The previous unverified Rust/build status is superseded by these local Docker results:
+
+- Locked Rust suite: 215 passed, 0 failed, 5 ignored. The ignored tests were not run.
+- Browser follower regression: passed using host Node.
+- Release image: `rustybox:job-fixes` built successfully on the Mac's ARM64 Docker engine.
+- Isolated mock startup: `rustybox healthcheck` returned success; the temporary container was removed.
+- Default parallel test linking hit a signal-9 resource failure; the successful retry used `cargo test --locked -j 1`.
+- No production deployment or real-console testing was performed.

@@ -679,14 +679,26 @@ mod tests {
         }
         j.step("Verifying Data0000");
         j.step("Uploading Data0000");
-        let steps: Vec<_> = j.events_since(0).0.into_iter().filter_map(|ev| {
-            if let Event::Step { msg } = ev {
-                Some(msg)
-            } else {
-                None
-            }
-        }).collect();
-        assert_eq!(steps, vec!["Uploading Data0000", "Verifying Data0000", "Uploading Data0000"]);
+        let steps: Vec<_> = j
+            .events_since(0)
+            .0
+            .into_iter()
+            .filter_map(|ev| {
+                if let Event::Step { msg } = ev {
+                    Some(msg)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(
+            steps,
+            vec![
+                "Uploading Data0000",
+                "Verifying Data0000",
+                "Uploading Data0000"
+            ]
+        );
         assert_eq!(j.summary().pct, 3.0);
     }
 
