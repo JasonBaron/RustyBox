@@ -1,0 +1,81 @@
+name: Test and publish Intel container
+
+on:
+  pull_request:
+  push:
+    branches: [main, fix/job-progress-and-reconnect]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test-build-publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Confirm native Intel architecture
+        run: test "$(uname -m)" = x86_64
+
+      - name: Test Rust and browser code
+        run: ./scripts/test-docker.sh
+
+      - name: Set image identity
+        run: |
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+          echo "IMAGE_TAG=sha-${GITHUB_SHA}" >> "$GITHUB_ENV"
+
+      - name: Build Intel image
+        run: |
+          docker build --platform linux/amd64 \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            -t "${IMAGE}:${IMAGE_TAG}" .
+          test "$(docker image inspect --format '{{.Architecture}}' "${IMAGE}:${IMAGE_TAG}")" = amd64
+
+      - name: Smoke test with isolated mock configuration
+        run: |
+          docker run -d --name rustybox-ci --network none \
+            --tmpfs /config \
+            -e RUSTYBOX_TLS_BIND=off \
+            -e RUSTYBOX_MOCK=true \
+            "${IMAGE}:${IMAGE_TAG}"
+          for attempt in $(seq 1 30); do
+            echo "Health check attempt ${attempt}/30"
+            if docker exec rustybox-ci rustybox healthcheck; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs rustybox-ci
+          exit 1
+
+      - name: Remove smoke-test container
+        if: always()
+        run: docker rm -f rustybox-ci || true
+
+      - name: Publish tested image to GHCR
+        if: github.event_name != 'pull_request' && github.repository == 'JasonBaron/RustyBox'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker push "${IMAGE}:${IMAGE_TAG}"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            docker tag "${IMAGE}:${IMAGE_TAG}" "${IMAGE}:${GITHUB_REF_NAME}"
+            docker push "${IMAGE}:${GITHUB_REF_NAME}"
+          fi
+          echo "Published \`${IMAGE}:${IMAGE_TAG}\` (linux/amd64)" >> "$GITHUB_STEP_SUMMARY"
