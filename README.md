@@ -6,7 +6,7 @@
 
 Pick a game from a local library or RomM, see which discs are already on your Xbox, and review exactly where each file will go. RustyBox can unpack a ZAR or ZIP, build a Games on Demand (GOD) package in temporary storage, transfer it over FTP and read the files back to verify them.
 
-[Deploy](#deploy-with-docker-compose) · [Portainer](docs/installation.md#portainer) · [RomM](docs/installation.md#romm-api) · [Roadmap](docs/roadmap.md) · [Feedback](#what-id-like-you-to-test) · [Security](SECURITY.md)
+[Release checks](docs/alpha-5.md) · [Deploy](#deploy-with-docker-compose) · [Portainer](docs/installation.md#portainer) · [RomM](docs/installation.md#romm-api) · [Roadmap](docs/roadmap.md) · [Feedback](#what-id-like-you-to-test) · [Security](SECURITY.md)
 
 ![Console showing installed games, missing discs and items needing review](Images/alpha-console.png)
 
