@@ -1,0 +1,15 @@
+# Security and reporting
+
+Keep RustyBox on a trusted network. The default Compose port listens on loopback. Configure login before allowing other clients to connect. Use HTTPS or an SSH tunnel for remote access. Xbox FTP sends credentials and game data in clear text. Never expose it to the internet.
+
+Use read-only mounts and a RomM read token for sources. Give write access only to dedicated destinations, configuration and temporary storage. Treat third-party downloads as untrusted. Review the package source, title ID, paths and plan before approving writes. Checksum verification confirms data matches a source. It cannot establish the origin or safety of that source.
+
+## Reporting privately
+
+Use **Security → Report a vulnerability** on the fork if enabled. Otherwise contact the maintainer privately through their GitHub profile to agree on a reporting channel. Do not post vulnerability details in a public issue. Include the build revision, affected workflow, expected behavior and minimal steps using synthetic data. Omit credentials, device IDs, full logs and private files.
+
+## Release checks
+
+The [container workflow](.github/workflows/container.yml) runs [Trivy](scripts/scan-release.sh) on the source tree, Cargo.lock and the local Linux AMD64 image before publication. Scanner errors, missing package results, secret findings, critical vulnerabilities and high vulnerabilities with a listed fix fail the job. High findings without a listed fix remain visible for review. Scanner results depend on the database date and do not certify safety.
+
+VirusTotal is a separate, public service. Submit only reviewed public release files. Never submit a live configuration, user logs, game archives or a private repository. Check the SHA-256 of the downloaded file against the report for that exact file.

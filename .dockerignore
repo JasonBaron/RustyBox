@@ -1,0 +1,19 @@
+# Allowlist the build inputs. Exclude local credentials, state and release artifacts.
+**
+!Cargo.toml
+!Cargo.lock
+!LICENSE
+!src/
+!src/**
+!tests/
+!tests/**
+!web/
+!web/**
+!data/
+!data/XSFHeader.bin
+!data/gamelist_xbox360.csv
+**/.env*
+**/*.pem
+**/*.key
+**/*.db
+**/.DS_Store

@@ -1,0 +1,122 @@
+<p align="center"><img src="Images/banner.png" alt="RustyBox" width="100%"></p>
+
+# RustyBox for Xbox 360
+
+**0.16.0-alpha.5 · Community testing · Linux AMD64 · Docker**
+
+Pick a game from a local library or RomM, see which discs are already on your Xbox, and review exactly where each file will go. RustyBox can unpack a ZAR or ZIP, build a Games on Demand (GOD) package in temporary storage, transfer it over FTP and read the files back to verify them.
+
+[Deploy](#deploy-with-docker-compose) · [Portainer](docs/installation.md#portainer) · [RomM](docs/installation.md#romm-api) · [Roadmap](docs/roadmap.md) · [Feedback](#what-id-like-you-to-test) · [Security](SECURITY.md)
+
+![Console showing installed games, missing discs and items needing review](Images/alpha-console.png)
+
+*Alpha 5 in mock mode. The console, storage, game files and metadata shown here are simulated.*
+
+## Why I built this fork
+
+I started out repasting my 360 and ended up trying to solve a very specific problem. I wanted to keep my games compressed in RomM and send one to the Xbox without keeping an ISO and a GOD copy on my server.
+
+[WB2024’s original RustyBox](https://github.com/WB2024/RustyBox) gave me a starting point. I've put roughly 300–400 hours into this fork with help from AI, including work on RomM integration, transfer recovery, web and library safeguards, and testing on my own Xbox.
+
+**My only console runs PeerPressure with Aurora.** I especially want feedback from anyone with an RGH or JTAG console, a different dashboard, or USB storage. This is an alpha. Back up your configuration and start with one noncritical title.
+
+## Deploy with Docker Compose
+
+Start with Docker Engine and the Compose plugin on Linux AMD64. Use the extracted Alpha 5 source directory or a checkout of that version. Verify the download checksum before extracting. The first build needs internet access. No public image pull is required.
+
+```bash
+set -eu
+image=local/rustybox:0.16.0-alpha.5
+revision=$(cat REVISION 2>/dev/null || git rev-parse HEAD 2>/dev/null || echo local)
+docker build --platform linux/amd64 --build-arg "RUSTYBOX_REVISION=$revision" -t "$image" .
+docker compose config --quiet
+docker compose up -d --wait
+docker compose exec -T rustybox rustybox healthcheck
+docker compose exec -T rustybox rustybox --version
+```
+
+1. Open [RustyBox](http://127.0.0.1:8088) on the host. For a remote server, use `ssh -N -L 8088:127.0.0.1:8088 user@docker-host`. Set a login under **Settings → Security** before sharing access. Keep the UI and console FTP private.
+2. Choose [RomM API access](docs/installation.md#romm-api) with a read token or [mount a local library read-only](docs/installation.md#local-libraries). RomM needs no shared drive. Allow temporary space for the download, extracted image and GOD output.
+3. Enable FTP in Aurora. Add the Xbox under **Console**, run a read-only scan, and check the console address, title, disc and destination before sending anything. Leave replacement and repair off for a first test.
+
+The standalone service keeps settings in `./config`. Keep that folder outside disposable source checkouts when upgrading. For a persistent path, Portainer, upgrades or rollback, see the [deployment guide](docs/installation.md). The [optional full stack](docs/stack.md) includes RomM and profiles for additional services. Its configuration checks do not establish end-to-end compatibility.
+
+<details>
+<summary>Try the demo without an Xbox</summary>
+
+After building the image, run this instead of starting the persistent service. Open [the demo](http://127.0.0.1:18088) and try Games, Console and Jobs. Stop with Ctrl+C. Use only simulated data.
+
+```bash
+docker run --rm --name rustybox-demo --tmpfs /config \
+  -p 127.0.0.1:18088:8080 -e RUSTYBOX_MOCK=true \
+  -e RUSTYBOX_TLS_BIND=off local/rustybox:0.16.0-alpha.5
+```
+
+</details>
+
+## What I'd like you to test
+
+- **Setup:** Could you get from Docker to a first scan using these instructions? Where did you get stuck?
+- **Console compatibility:** Which mod, dashboard and drive did you use? Did the game appear and launch?
+- **Repeat transfers:** With full readback enabled and saved checksums off, start a fresh second send of the same source. Did it skip every file? If checksums differ, stop and save the redacted job summary before considering a repair.
+- **What next:** Would a combined library and console view, emulator setup, Aurora customization or ROMarr handoff save you the most time? What am I missing?
+
+Reply in the release discussion or use the [feedback template](.github/ISSUE_TEMPLATE/alpha-feedback.md). Remove credentials, IP addresses, personal paths and console identifiers. Report security concerns [privately](SECURITY.md).
+
+[Alpha 4 hardware results](docs/testing.md#alpha-4-repeat-conversion) include two fresh conversions of one RomM ZAR. All 13 files matched and the second send uploaded zero game bytes. The Alpha 5 dependency changes still need a physical console retest. See the [test record](docs/testing.md) and [roadmap](docs/roadmap.md).
+
+## Screenshots
+
+**Games** groups copies by title ID and flags duplicates and multi-disc titles.
+
+![Mock Games library showing ISO and GOD copies, duplicates and disc counts](Images/alpha-games.png)
+
+<details>
+<summary>Dashboard, storage and library status</summary>
+
+![Mock dashboard with library counts, available storage and items needing attention](Images/alpha-dashboard.png)
+
+</details>
+
+## Security and library safeguards
+
+- Login supports Argon2 password hashing and HTTP-only session cookies. Login is optional until configured. The supplied Compose files bind web ports to loopback.
+- The library and archive code checks paths, rejects unsafe links in supported workflows and limits extraction. Local content deletion checks the selected writable copy again before removal.
+- Transfer plans identify the console and destination. Use full readback when integrity matters. Matching sizes alone do not verify file contents.
+- CI runs Trivy on the source, Rust lockfile and built image before publishing. See [scan policy and limitations](SECURITY.md). Review external packages and only use media you are authorized to manage.
+
+## Diagnose transfers
+
+Follow a job with `docker logs --since 15m -f <container>`. RustyBox reports capacity, conversion, verification, retries and recovered bytes. The [recovery diagnostic](docs/transfer-reliability.md#recovery-diagnostic) uses generated data and requires an explicit write flag.
+
+## Customize the sidebar
+
+Use **Settings → Sidebar shortcuts** to show Torrents and choose which optional tools appear in navigation and dashboard shortcuts. Changes apply to the whole server. Hidden pages remain accessible through Quick find. See [navigation](docs/interface.md#navigation).
+
+## Choose a workflow
+
+| Goal | Where to start |
+|---|---|
+| Use RomM as the library of record | Enable [RomM API mode](docs/console-workflow.md#romm-api-library) for metadata and downloads without a shared disk. Start with **Index ZAR and ISO**. Include ZIP separately. |
+| Use local storage | Mount a library read-only, add its container path in [Libraries](docs/libraries.md), then scan. [Games](docs/interface.md) groups copies by title ID. |
+| Send or repair games | [Console](docs/console-workflow.md) lists disc and source alternatives. GOD copies directly. Supported images and archives convert in temporary storage. Review free space and choose optional Aurora cover transfer. |
+| Recover a transfer | Inspect [Jobs and verification](docs/transfer-reliability.md). Check the destination and retry unfinished work. A folder on the Xbox alone does not establish a checksum match. |
+| Manage trainers and mods | [Content](docs/content-and-updates.md) checks local downloads and scans an online Xbox. Review validation failures, installed paths and available updates. Deleting a writable local copy requires confirmation. |
+| Add emulators or customize Aurora | [Homebrew](docs/content-and-updates.md#emulators-and-romm) supports reviewed app uploads, cartridge transfers from RomM, skins, Series360 and AnyLink360 Manager. Dashboard activation and plugin setup stay manual. |
+
+Other tools include [image conversion](docs/conversion.md), [drive management](docs/drives-and-import.md), [title updates](docs/content-and-updates.md#title-updates), [Wanted](docs/wanted.md), [torrents](docs/torrents.md) and [USB tools](docs/usb-and-extras.md). The default stack has no host device access.
+
+## Preview limits
+
+- A RomM catalog entry can reference an unavailable file. Review HTTP 404 results at the source. Compressed archives can take time to index.
+- Cartridge batches accept up to 50 files and 128 MiB before and after extraction. Each ZIP must contain one supported cartridge. Check emulator compatibility yourself.
+- Catalog outages can leave cached entries out of date. Review the source, version and destination before installing. RustyBox does not launch downloaded software.
+- See [testing](docs/testing.md) for automation coverage and open hardware checks. Use media you are authorized to manage.
+
+## Credits and license
+
+RustyBox was created by [WB2024](https://github.com/WB2024). This fork builds on [the original RustyBox project](https://github.com/WB2024/RustyBox) and retains its [MIT license and copyright notice](LICENSE). [iso2god-rs](https://github.com/iliazeus/iso2god-rs) and [xdvdfs](https://github.com/antangelo/xdvdfs) provide conversion and filesystem support. The Docker build includes [abgx360](https://github.com/WB2024/X360Forge/tree/fdb0aeac1e81b51051ec130eef617675b9d5475c/x_tool/abgx360-src) as a separate program. See the [distribution checklist](docs/fork-deployment.md#before-public-distribution).
+
+RustyBox is independent of Microsoft. Xbox and Xbox 360 are Microsoft trademarks.
+
+[Support this fork](https://github.com/sponsors/JasonBaron)

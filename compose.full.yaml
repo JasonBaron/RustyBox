@@ -1,0 +1,133 @@
+# New standalone stack. Use this file alone, never as an override.
+# See docs/stack.md. Profile names are romarr, indexers, usenet, torrent and full.
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-user: &user
+  PUID: "${PUID:-1000}"
+  PGID: "${PGID:-1000}"
+  TZ: "${TZ:-Etc/UTC}"
+
+services:
+  rustybox:
+    <<: *common
+    image: "${RUSTYBOX_IMAGE:-local/rustybox:0.16.0-alpha.5}"
+    pull_policy: never
+    init: true
+    stop_grace_period: 30s
+    ports: ["127.0.0.1:8088:8080"]
+    environment:
+      RUSTYBOX_TLS_BIND: "off"
+      RUSTYBOX_TEMP_DIR: /scratch
+      RUSTYBOX_AUTH_USER: "${RUSTYBOX_AUTH_USER:?Set a RustyBox login}"
+      RUSTYBOX_AUTH_PASSWORD: "${RUSTYBOX_AUTH_PASSWORD:?Set a RustyBox password}"
+      RUSTYBOX_ROMM_MODE: api
+      RUSTYBOX_ROMM_URL: http://romm:8080
+      RUSTYBOX_ROMM_TOKEN: "${RUSTYBOX_ROMM_TOKEN:-}"
+      RUSTYBOX_PUID: "${PUID:-1000}"
+      RUSTYBOX_PGID: "${PGID:-1000}"
+    volumes:
+      - "${STACK_ROOT:?Set an absolute STACK_ROOT}/rustybox/config:/config"
+      - "${STACK_ROOT}/rustybox/temp:/scratch"
+      - "${STACK_ROOT}/rustybox/content:/data/rustybox"
+
+  romm-db:
+    <<: *common
+    image: mariadb:11.8.2
+    environment:
+      MARIADB_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:?Set a unique database root password}"
+      MARIADB_DATABASE: romm
+      MARIADB_USER: romm
+      MARIADB_PASSWORD: "${DB_PASSWORD:?Set a unique database password}"
+    volumes:
+      - db:/var/lib/mysql
+    networks: [database]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  romm:
+    <<: *common
+    image: rommapp/romm:5.5.2
+    ports: ["127.0.0.1:8089:8080"]
+    networks: [default, database]
+    depends_on:
+      romm-db:
+        condition: service_healthy
+    environment:
+      DB_HOST: romm-db
+      DB_NAME: romm
+      DB_USER: romm
+      DB_PASSWD: "${DB_PASSWORD:?Set a database password}"
+      ROMM_AUTH_SECRET_KEY: "${ROMM_AUTH_SECRET_KEY:?Generate a persistent RomM secret}"
+      IGDB_CLIENT_ID: "${IGDB_CLIENT_ID:-}"
+      IGDB_CLIENT_SECRET: "${IGDB_CLIENT_SECRET:-}"
+    volumes:
+      - "${STACK_ROOT}/romm/library:/romm/library"
+      - "${STACK_ROOT}/romm/assets:/romm/assets"
+      - "${STACK_ROOT}/romm/config:/romm/config"
+      - resources:/romm/resources
+      - cache:/redis-data
+
+  romarr:
+    <<: *common
+    profiles: [romarr, full]
+    image: ghcr.io/blizzhacker/romarr@sha256:ecb2e05a4c93fb887a423412de828292536fd86dbc69a5d9ff3e0c06bb93e129
+    ports: ["127.0.0.1:6868:6868"]
+    environment:
+      <<: *user
+      ROMARR_DATA: /config/romarr.json
+      LIBRARY_KIND: romm
+      LIBRARY_URL: http://romm:8080
+      LIBRARY_PATH: /romm/library/roms
+    volumes:
+      - "${STACK_ROOT}/romarr:/config"
+      - "${STACK_ROOT}/romm/library:/romm/library"
+      - "${STACK_ROOT}/downloads:/downloads"
+
+  prowlarr:
+    <<: *common
+    profiles: [indexers, full]
+    image: lscr.io/linuxserver/prowlarr@sha256:1aa1afd6c10534389d0659d61108d9a5a983dff0e7e03e39c93b53a64c2df0e0
+    ports: ["127.0.0.1:9696:9696"]
+    environment: *user
+    volumes:
+      - "${STACK_ROOT}/prowlarr:/config"
+
+  sabnzbd:
+    <<: *common
+    profiles: [usenet, full]
+    image: lscr.io/linuxserver/sabnzbd@sha256:21977cca8cc4a4ff31b0c0ae1469bc31d2c3b4265f9a9ad74186e40c8efde850
+    ports: ["127.0.0.1:8090:8080"]
+    environment: *user
+    volumes:
+      - "${STACK_ROOT}/sabnzbd:/config"
+      - "${STACK_ROOT}/downloads:/downloads"
+
+  qbittorrent:
+    <<: *common
+    profiles: [torrent, full]
+    image: lscr.io/linuxserver/qbittorrent@sha256:af8cc154ff9011302b023e3e9b62366e6c5abaadacb9cbb18b8c346a2802835e
+    ports: ["127.0.0.1:8091:8080"]
+    environment:
+      <<: *user
+      WEBUI_PORT: "8080"
+    volumes:
+      - "${STACK_ROOT}/qbittorrent:/config"
+      - "${STACK_ROOT}/downloads:/downloads"
+
+networks:
+  database:
+    internal: true
+volumes:
+  db:
+  resources:
+  cache:
