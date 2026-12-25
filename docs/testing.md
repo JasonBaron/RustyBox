@@ -8,7 +8,18 @@ Record the build revision, platform, steps, expected result, observed result and
 
 On December 24, 2026, the Linux ARM64 Docker test run passed 278 distinct Rust tests. Five optional tests were ignored. An additional nested test result is excluded from that count. Both JavaScript regression suites and three isolated FTP probe tests passed. Trivy found no known vulnerabilities in the updated Rust lockfile or secret matches in the reviewed source at scan time. Image packages are checked separately.
 
-This build updates the ZIP reader and Rustls. Please test a ZIP and a ZAR on your own console, including a fresh repeat transfer and an Aurora launch. Record the source type, mod, dashboard version, drive and verification counts. The following hardware results belong to earlier builds.
+### Alpha 5 repeat transfers
+
+On December 24, 2026 the Linux AMD64 Alpha 5 image passed a two-format transfer test on one PeerPressure Xbox running Aurora. The image ID was `sha256:13f81f9aba538fad1b98e20d0d5311ca0bb86b966168dbcb9db06a184e6e57f9`. A fresh inventory and directory checks confirmed both titles were absent before the first sends.
+
+| RomM source | First send | First upload | Fresh second send | Files verified and skipped | Repeat game bytes sent |
+| --- | --- | ---: | --- | ---: | ---: |
+| Skyrim Legendary Edition, disc 1 (ZAR) | 17m 34s | 4,062,154,752 bytes | 10m 21s | 25 of 25 | 0 |
+| Alan Wake bonus disc (ZIP) | 25m 45s | 6,307,033,088 bytes | 14m 43s | 38 of 38 | 0 |
+
+Each send downloaded the selected archive from RomM, verified the extracted disc, rebuilt GOD in temporary storage and read every Xbox file back for SHA-1 verification. The generated paths, sizes, SHA-1 and CRC32 values matched across builds. All four jobs confirmed cleanup. There were no retries, size-only checks or reused checksums. Repair, replacement, artwork and dashboard actions were off.
+
+A final scan confirmed 24 and 37 data parts respectively, plus one header per title. Game byte counts exclude the small `RustyBox.json` indexes refreshed during verification. This test did not cover launching from Aurora, the Alan Wake main game, Skyrim's expansion installer or other console mods.
 
 ## Alpha 4 upgrade and rollback
 

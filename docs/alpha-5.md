@@ -41,6 +41,6 @@ The [scan policy](../SECURITY.md) allowed this local build. The high findings re
 
 ## Where I need help
 
-My only console runs PeerPressure with Aurora. On Alpha 4, two fresh builds of the same RomM ZAR matched all 13 files on the Xbox. The [second send](testing.md#alpha-4-repeat-conversion) uploaded zero game bytes. Alpha 5 still needs a physical retest, including a launch from Aurora.
+On my PeerPressure console with Aurora, [Alpha 5 verified all 63 game files](testing.md#alpha-5-repeat-transfers) after fresh conversions of a RomM ZAR and a bonus disc ZIP. Both repeat sends uploaded zero game bytes. Launch behavior and other mod configurations still need testing.
 
 Please share your mod, dashboard, storage type and what happened on the first scan. If you test a repeat send, turn saved checksums off and use full readback. Report how many files matched and how many were uploaded. Stop if the plan would replace anything unexpected. Remove personal details before sharing logs.

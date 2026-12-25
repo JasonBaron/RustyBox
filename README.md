@@ -63,7 +63,7 @@ docker run --rm --name rustybox-demo --tmpfs /config \
 
 Reply in the release discussion or use the [feedback template](.github/ISSUE_TEMPLATE/alpha-feedback.md). Remove credentials, IP addresses, personal paths and console identifiers. Report security concerns [privately](SECURITY.md).
 
-[Alpha 4 hardware results](docs/testing.md#alpha-4-repeat-conversion) include two fresh conversions of one RomM ZAR. All 13 files matched and the second send uploaded zero game bytes. The Alpha 5 dependency changes still need a physical console retest. See the [test record](docs/testing.md) and [roadmap](docs/roadmap.md).
+[Alpha 5 hardware results](docs/testing.md#alpha-5-repeat-transfers) cover a RomM ZAR and a bonus disc ZIP. Two fresh repeat sends verified all 63 files and uploaded zero game bytes. Launch testing and feedback from other console setups are still needed. See the [roadmap](docs/roadmap.md).
 
 ## Screenshots
 
