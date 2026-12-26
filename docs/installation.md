@@ -2,6 +2,8 @@
 
 Use Docker Engine on Linux AMD64 with the Compose plugin or Portainer. This guide uses the locally built image `local/rustybox:0.16.0-alpha.5`. Run commands on the Docker host. No registry pull is required for a saved image.
 
+**RomM is optional.** Run RustyBox on its own with read-only game folders mounted in Docker, connect it to the RomM API, or use both. ROMarr is optional too. See [Local libraries](#local-libraries) or [RomM API](#romm-api) below.
+
 For a new installation with RomM and optional download clients, use the [full stack guide](stack.md). Existing stacks should follow the upgrade section below.
 
 ## Get the image
@@ -61,7 +63,23 @@ Recreate the container after changing environment values. Open **Settings → Ro
 
 ### Local libraries
 
-Uncomment a library mount in `compose.yaml`, set the host path and keep `:ro` on the source. Add the corresponding container path, such as `/data/games`, in **Libraries** and scan. Give writable access only to dedicated destinations. See [configuration](configuration.md) for file ownership, [drive agent](drives-and-import.md) for remote disks and [USB tools](usb-and-extras.md) for optional devices.
+For standalone use, leave the RomM settings blank. In `compose.yaml`, uncomment the library mount under `services.rustybox.volumes`. Replace `/srv/games` with an existing folder on the Docker host. Keep the configuration mount and the `:ro` flag on your source.
+
+```yaml
+volumes:
+  - "${RUSTYBOX_CONFIG_PATH:-./config}:/config"
+  - /srv/games:/data/games:ro
+```
+
+Start or recreate RustyBox with `docker compose up -d --wait`. Open **Libraries**, select the matching type and add the path **inside the container**. For example, if the host has `/srv/games/isos`, add `/data/games/isos` as **ISO games**.
+
+| Folder contents | Library type |
+| --- | --- |
+| ISO or XISO images | ISO games |
+| ZAR files or ZIP files containing disc images | Xbox 360 archives |
+| Games on Demand title folders | GOD games |
+
+Scan the library and confirm the title in **Games**. Use **Console** to compare it with the Xbox. Give writable access only to dedicated destinations. See [configuration](configuration.md) for file ownership, [drive agent](drives-and-import.md) for remote disks and [USB tools](usb-and-extras.md) for optional devices.
 
 ### Portainer
 

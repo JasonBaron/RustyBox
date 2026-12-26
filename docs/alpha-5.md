@@ -2,6 +2,8 @@
 
 **Community test build for Linux AMD64 · December 24, 2026 · Source only**
 
+**RomM is optional.** Run RustyBox on its own with read-only game folders mounted in Docker, connect it to the RomM API, or use both. ROMarr is optional too. See [standalone setup](installation.md#local-libraries).
+
 This fork of [WB2024's RustyBox](https://github.com/WB2024/RustyBox) connects a RomM library to an Xbox 360. Try a read-only scan first. For a transfer, choose one game you own, inspect the plan and enable full readback. The installed GOD copy stays on the Xbox after temporary conversion files are cleaned up.
 
 [Docker setup](../README.md#deploy-with-docker-compose) · [Portainer](installation.md#portainer) · [Feedback](../.github/ISSUE_TEMPLATE/alpha-feedback.md) · [Roadmap](roadmap.md)
@@ -41,6 +43,8 @@ The [scan policy](../SECURITY.md) allowed this local build. The high findings re
 
 ## Where I need help
 
-On my PeerPressure console with Aurora, [Alpha 5 verified all 63 game files](testing.md#alpha-5-repeat-transfers) after fresh conversions of a RomM ZAR and a bonus disc ZIP. Both repeat sends uploaded zero game bytes. Launch behavior and other mod configurations still need testing.
+On my PeerPressure console with Aurora, [Alpha 5 verified all 63 game files](testing.md#alpha-5-repeat-transfers) after fresh conversions of a RomM ZAR and a bonus disc ZIP. Both repeat sends uploaded zero game bytes. Both Skyrim Legendary Edition disc 1 and the Alan Wake bonus disc launched successfully in Aurora on my PeerPressure Xbox 360. RGH and JTAG feedback is welcome.
+
+In a separate offline test, the same Alpha 5 image started with mock mode off and no RomM configuration. It indexed a synthetic ISO and a ZIP containing the same disc from read-only local folders. Both scans returned the expected title ID, media ID and disc number. The physical Xbox transfers used RomM.
 
 Please share your mod, dashboard, storage type and what happened on the first scan. If you test a repeat send, turn saved checksums off and use full readback. Report how many files matched and how many were uploaded. Stop if the plan would replace anything unexpected. Remove personal details before sharing logs.

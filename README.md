@@ -4,9 +4,11 @@
 
 **0.16.0-alpha.5 · Community testing · Linux AMD64 · Docker**
 
-Pick a game from a local library or RomM, see which discs are already on your Xbox, and review exactly where each file will go. RustyBox can unpack a ZAR or ZIP, build a Games on Demand (GOD) package in temporary storage, transfer it over FTP and read the files back to verify them.
+**RomM is optional.** Run RustyBox on its own with read-only game folders mounted in Docker, connect it to the RomM API, or use both. ROMarr is optional too.
 
-[Release checks](docs/alpha-5.md) · [Deploy](#deploy-with-docker-compose) · [Portainer](docs/installation.md#portainer) · [RomM](docs/installation.md#romm-api) · [Roadmap](docs/roadmap.md) · [Feedback](#what-id-like-you-to-test) · [Security](SECURITY.md)
+Pick a game, see which discs are already on your Xbox, and review exactly where each file will go. RustyBox can unpack a ZAR or ZIP, build a Games on Demand (GOD) package in temporary storage, transfer it over FTP and read the files back to verify them.
+
+[Download Alpha 5](https://github.com/JasonBaron/RustyBox/releases/tag/alpha-5-source) · [Release checks](docs/alpha-5.md) · [Deploy](#deploy-with-docker-compose) · [Portainer](docs/installation.md#portainer) · [RomM](docs/installation.md#romm-api) · [Roadmap](docs/roadmap.md) · [Feedback](#what-id-like-you-to-test) · [Security](SECURITY.md)
 
 ![Console showing installed games, missing discs and items needing review](Images/alpha-console.png)
 
@@ -22,7 +24,9 @@ I started out repasting my 360 and ended up trying to solve a very specific prob
 
 ## Deploy with Docker Compose
 
-Start with Docker Engine and the Compose plugin on Linux AMD64. Use the extracted Alpha 5 source directory or a checkout of that version. Verify the download checksum before extracting. The first build needs internet access. No public image pull is required.
+Download and verify the named source ZIP from [the Alpha 5 release](https://github.com/JasonBaron/RustyBox/releases/tag/alpha-5-source). The default branch contains a different version.
+
+Start with Docker Engine and the Compose plugin on Linux AMD64. Use the extracted Alpha 5 source directory or a checkout of that version. The first build needs internet access. For standalone use, [mount your local library](docs/installation.md#local-libraries) before starting Compose.
 
 ```bash
 set -eu
@@ -61,9 +65,9 @@ docker run --rm --name rustybox-demo --tmpfs /config \
 - **Repeat transfers:** With full readback enabled and saved checksums off, start a fresh second send of the same source. Did it skip every file? If checksums differ, stop and save the redacted job summary before considering a repair.
 - **What next:** Would a combined library and console view, emulator setup, Aurora customization or ROMarr handoff save you the most time? What am I missing?
 
-Reply in the release discussion or use the [feedback template](.github/ISSUE_TEMPLATE/alpha-feedback.md). Remove credentials, IP addresses, personal paths and console identifiers. Report security concerns [privately](SECURITY.md).
+Reply in the community thread where you found RustyBox. The [feedback template](.github/ISSUE_TEMPLATE/alpha-feedback.md) lists useful details. Remove credentials, IP addresses, personal paths and console identifiers. Report security concerns [privately](SECURITY.md).
 
-[Alpha 5 hardware results](docs/testing.md#alpha-5-repeat-transfers) cover a RomM ZAR and a bonus disc ZIP. Two fresh repeat sends verified all 63 files and uploaded zero game bytes. Launch testing and feedback from other console setups are still needed. See the [roadmap](docs/roadmap.md).
+[Alpha 5 hardware results](docs/testing.md#alpha-5-repeat-transfers) cover a RomM ZAR and a bonus disc ZIP. Two fresh repeat sends verified all 63 files and uploaded zero game bytes. Both Skyrim Legendary Edition disc 1 and the Alan Wake bonus disc launched successfully in Aurora on my PeerPressure Xbox 360. I’d especially appreciate RGH and JTAG feedback. See the [roadmap](docs/roadmap.md).
 
 ## Screenshots
 

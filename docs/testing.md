@@ -19,7 +19,11 @@ On December 24, 2026 the Linux AMD64 Alpha 5 image passed a two-format transfer 
 
 Each send downloaded the selected archive from RomM, verified the extracted disc, rebuilt GOD in temporary storage and read every Xbox file back for SHA-1 verification. The generated paths, sizes, SHA-1 and CRC32 values matched across builds. All four jobs confirmed cleanup. There were no retries, size-only checks or reused checksums. Repair, replacement, artwork and dashboard actions were off.
 
-A final scan confirmed 24 and 37 data parts respectively, plus one header per title. Game byte counts exclude the small `RustyBox.json` indexes refreshed during verification. This test did not cover launching from Aurora, the Alan Wake main game, Skyrim's expansion installer or other console mods.
+A final scan confirmed 24 and 37 data parts respectively, plus one header per title. Game byte counts exclude the small `RustyBox.json` indexes refreshed during verification. Both Skyrim Legendary Edition disc 1 and the Alan Wake bonus disc launched successfully in Aurora on my PeerPressure Xbox 360. The Alan Wake main game, Skyrim's expansion installer and other mod configurations were outside this test.
+
+### Standalone library check
+
+In a separate offline test, the same Alpha 5 image started with mock mode off and no RomM configuration. It indexed a synthetic ISO and a ZIP containing the same disc from read-only local folders. Both scans returned the expected title ID, media ID and disc number. The physical Xbox transfers used RomM.
 
 ## Alpha 4 upgrade and rollback
 
