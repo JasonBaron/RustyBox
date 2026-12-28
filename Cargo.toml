@@ -33,7 +33,7 @@ iso2god = { git = "https://github.com/iliazeus/iso2god-rs", tag = "v1.8.1", vers
 xdvdfs = { version = "0.8.3", default-features = false, features = ["std", "read", "write", "sync"] }
 rayon = "1.12.0"
 ureq = { version = "2", features = ["json"] }
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 quick-xml = "0.37"
 sha1 = "0.10"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
