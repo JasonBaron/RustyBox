@@ -1,0 +1,43 @@
+name: "JeTreL coverage"
+on:
+  push:
+    branches:
+      - "main"
+      - "jetrel/coverage-v5-7e46630244ed"
+permissions:
+  contents: "read"
+jobs:
+  rust:
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 50
+    steps:
+      -
+        uses: "actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803"
+        with:
+          persist-credentials: false
+      -
+        name: "Install prerequisites"
+        run: "sudo apt-get update && sudo apt-get install -y pkg-config libssl-dev libsqlite3-dev cmake clang libclang-dev protobuf-compiler libudev-dev libasound2-dev nasm libarchive-dev liblzma-dev zlib1g-dev"
+      -
+        name: "Test and measure"
+        working-directory: "."
+        run: |
+          rustup toolchain install stable --profile minimal --component llvm-tools-preview
+          export RUSTUP_TOOLCHAIN=stable
+          export CARGO_BUILD_JOBS=2
+          export CARGO_PROFILE_TEST_DEBUG=0
+          export CARGO_INCREMENTAL=0
+          cargo install cargo-llvm-cov --locked --force
+          cargo metadata --format-version 1 > "$RUNNER_TEMP/metadata.json"
+          git diff --stat -- Cargo.lock
+          cargo metadata --locked --format-version 1 > /dev/null
+          cargo llvm-cov --locked --workspace --lcov --output-path lcov.info
+          sed -i "s|^SF:$GITHUB_WORKSPACE/|SF:|" lcov.info
+          grep -q '^DA:' lcov.info
+      -
+        uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+        with:
+          name: "jetrel-coverage-rust"
+          path: "./lcov.info"
+          if-no-files-found: "error"
+          retention-days: 14
