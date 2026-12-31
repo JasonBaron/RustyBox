@@ -5,9 +5,9 @@ repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 docker run --rm \
   -v "$repo_dir:/src:ro" \
   -v rustybox-cargo-cache:/usr/local/cargo \
-  -v rustybox-test-target:/src/target \
+  -v rustybox-test-target:/target \
   -w /src \
-  -e CARGO_PROFILE_TEST_DEBUG=0 -e CARGO_INCREMENTAL=0 \
+  -e CARGO_TARGET_DIR=/target -e CARGO_PROFILE_TEST_DEBUG=0 -e CARGO_INCREMENTAL=0 \
   rust:1-slim-trixie \
   bash -ec '
     apt-get update -qq
@@ -23,4 +23,5 @@ docker run --rm \
     for file in web/js/*.js web/js/pages/*.js; do node --check "$file"; done
     node tests/job_follower.mjs
     node tests/console_inventory.mjs
+    node tests/first_run.mjs
   '

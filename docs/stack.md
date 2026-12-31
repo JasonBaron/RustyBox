@@ -2,6 +2,9 @@
 
 | Use case | Required | Optional |
 |---|---|---|
+| Console only | [Standalone Compose](../compose.yaml) and Aurora FTP | Add game sources later |
+| Local directories | [Standalone Compose](../compose.yaml) plus [read-only overlay](../compose.local.yaml) | RomM API |
+| Demo | [Demo Compose](../compose.demo.yaml) alone | No Xbox or persistent data |
 | Existing RustyBox or existing RomM | [Standalone Compose](../compose.yaml), persistent /config, login for shared access | Read-only library mounts or an existing RomM API |
 | Deploy from RomM | Reachable RomM, a read token, sufficient scratch space, Xbox FTP, free space and a supported source | Cover transfer, temporary GOD retention for retry |
 | New RomM installation | [Full Compose](../compose.full.yaml) with RustyBox, RomM and MariaDB | ROMarr, Prowlarr, SABnzbd and qBittorrent |

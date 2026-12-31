@@ -166,6 +166,7 @@ async function start() {
   $("#ver").title = ctx.status.revision || "";
   $("#mockflag").classList.toggle("hidden", !ctx.status.mock);
   const auth = await api("/api/auth/status");
+  ctx.loginEnabled = auth.enabled;
   if (auth.enabled) {
     const b = $("#logout");
     b.classList.remove("hidden");

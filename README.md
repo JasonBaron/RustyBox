@@ -2,13 +2,13 @@
 
 # RustyBox for Xbox 360
 
-**0.16.0-alpha.5 · Community testing · Linux AMD64 · Docker**
+**0.16.0-alpha.6 · New Year test build · Linux AMD64 · Docker**
 
-**RomM is optional.** Run RustyBox on its own with read-only game folders mounted in Docker, connect it to the RomM API, or use both. ROMarr is optional too.
+**Start with just an Xbox.** Connect to Aurora and scan the console without setting up a library. Add local folders, RomM or both whenever you want to send games. ROMarr is optional.
 
 Pick a game, see which discs are already on your Xbox, and review exactly where each file will go. RustyBox can unpack a ZAR or ZIP, build a Games on Demand (GOD) package in temporary storage, transfer it over FTP and read the files back to verify them.
 
-[Download Alpha 5](https://github.com/JasonBaron/RustyBox/releases/tag/alpha-5-source) · [Release checks](docs/alpha-5.md) · [Deploy](#deploy-with-docker-compose) · [Portainer](docs/installation.md#portainer) · [RomM](docs/installation.md#romm-api) · [Roadmap](docs/roadmap.md) · [Feedback](#what-id-like-you-to-test) · [Security](SECURITY.md)
+[Alpha 6 notes](docs/alpha-6.md) · [Deploy](#deploy-with-docker-compose) · [Portainer](docs/installation.md#portainer) · [RomM](docs/installation.md#romm-api) · [Roadmap](docs/roadmap.md) · [Feedback](#what-id-like-you-to-test) · [Security](SECURITY.md)
 
 ![Console showing installed games, missing discs and items needing review](Images/alpha-console.png)
 
@@ -24,13 +24,11 @@ I started out repasting my 360 and ended up trying to solve a very specific prob
 
 ## Deploy with Docker Compose
 
-Download and verify the named source ZIP from [the Alpha 5 release](https://github.com/JasonBaron/RustyBox/releases/tag/alpha-5-source). The default branch contains a different version.
-
-Start with Docker Engine and the Compose plugin on Linux AMD64. Use the extracted Alpha 5 source directory or a checkout of that version. The first build needs internet access. For standalone use, [mount your local library](docs/installation.md#local-libraries) before starting Compose.
+Use the Alpha 6 source directory with Docker Engine and the Compose plugin on Linux AMD64. The first build needs internet access. If you have a saved image, [load it](docs/installation.md#load-a-saved-image) and skip the build. For an existing stack follow [upgrade and rollback](docs/installation.md#upgrade-and-rollback).
 
 ```bash
 set -eu
-image=local/rustybox:0.16.0-alpha.5
+image=local/rustybox:0.16.0-alpha.6
 revision=$(cat REVISION 2>/dev/null || git rev-parse HEAD 2>/dev/null || echo local)
 docker build --platform linux/amd64 --build-arg "RUSTYBOX_REVISION=$revision" -t "$image" .
 docker compose config --quiet
@@ -40,7 +38,7 @@ docker compose exec -T rustybox rustybox --version
 ```
 
 1. Open [RustyBox](http://127.0.0.1:8088) on the host. For a remote server, use `ssh -N -L 8088:127.0.0.1:8088 user@docker-host`. Set a login under **Settings → Security** before sharing access. Keep the UI and console FTP private.
-2. Choose [RomM API access](docs/installation.md#romm-api) with a read token or [mount a local library read-only](docs/installation.md#local-libraries). RomM needs no shared drive. Allow temporary space for the download, extracted image and GOD output.
+2. Open the Dashboard setup guide. Choose **Xbox only** to skip library setup. To add games, use [RomM API access](docs/installation.md#romm-api) with a read token or [mount a local library read-only](docs/installation.md#local-libraries). RomM needs no shared drive. Allow temporary space for the download, extracted image and GOD output.
 3. Enable FTP in Aurora. Add the Xbox under **Console**, run a read-only scan, and check the console address, title, disc and destination before sending anything. Leave replacement and repair off for a first test.
 
 The standalone service keeps settings in `./config`. Keep that folder outside disposable source checkouts when upgrading. For a persistent path, Portainer, upgrades or rollback, see the [deployment guide](docs/installation.md). The [optional full stack](docs/stack.md) includes RomM and profiles for additional services. Its configuration checks do not establish end-to-end compatibility.
@@ -48,13 +46,13 @@ The standalone service keeps settings in `./config`. Keep that folder outside di
 <details>
 <summary>Try the demo without an Xbox</summary>
 
-After building the image, run this instead of starting the persistent service. Open [the demo](http://127.0.0.1:18088) and try Games, Console and Jobs. Stop with Ctrl+C. Use only simulated data.
+After building the image, run this instead of starting the persistent service. Open [the demo](http://127.0.0.1:18088) and try Games, Console and Jobs. The demo has a separate project and disposable storage. Use only simulated data.
 
 ```bash
-docker run --rm --name rustybox-demo --tmpfs /config \
-  -p 127.0.0.1:18088:8080 -e RUSTYBOX_MOCK=true \
-  -e RUSTYBOX_TLS_BIND=off local/rustybox:0.16.0-alpha.5
+docker compose -p rustybox-demo -f compose.demo.yaml up -d --wait
 ```
+
+After testing, run `docker compose -p rustybox-demo -f compose.demo.yaml down`.
 
 </details>
 

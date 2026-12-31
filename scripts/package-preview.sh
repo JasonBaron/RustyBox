@@ -18,7 +18,7 @@ mkdir -p dist
 stage=$(mktemp -d dist/.preview.XXXXXXXX)
 mkdir "$stage/source" "$stage/bundle"
 git archive --prefix="$base/" "$revision" -- \
-  Cargo.toml Cargo.lock Dockerfile compose.yaml compose.full.yaml .dockerignore .gitignore .github/FUNDING.yml .github/workflows/container.yml \
+  Cargo.toml Cargo.lock Dockerfile compose.yaml compose.full.yaml compose.local.yaml compose.demo.yaml .env.example .dockerignore .gitignore .github/FUNDING.yml .github/workflows/container.yml \
   LICENSE README.md SECURITY.md .github/ISSUE_TEMPLATE data docs Images scripts src tests web | tar -xf - -C "$stage/source"
 bundle="$stage/bundle"
 printf '%s\n' "$revision" > "$bundle/REVISION"
@@ -30,7 +30,7 @@ guide=pathlib.Path("docs/installation.md").read_text()
 guide=re.sub(r"(\]\()(?!(?:https?://|#))", lambda m: m.group(1)+sys.argv[2]+"/docs/", guide)
 pathlib.Path(sys.argv[1]).write_text(guide)
 PY
-cp LICENSE compose.yaml compose.full.yaml "$bundle/"
+cp LICENSE compose.yaml compose.full.yaml compose.local.yaml compose.demo.yaml .env.example "$bundle/"
 printf '%s\n' "$image_id" > "$bundle/IMAGE_ID"
 COPYFILE_DISABLE=1 tar -C "$stage/source" -czf "$bundle/$base-source.tar.gz" "$base"
 docker image save "$image" | gzip -1 > "$bundle/$base-linux-amd64.tar.gz"
@@ -39,10 +39,10 @@ docker image save "$image" | gzip -1 > "$bundle/$base-linux-amd64.tar.gz"
   cd "$bundle"
   gzip -t ./*.tar.gz
   if command -v sha256sum >/dev/null; then
-    sha256sum REVISION IMAGE_ID INSTALL.md LICENSE compose.yaml compose.full.yaml ./*.tar.gz > SHA256SUMS
+    sha256sum REVISION IMAGE_ID INSTALL.md LICENSE compose.yaml compose.full.yaml compose.local.yaml compose.demo.yaml .env.example ./*.tar.gz > SHA256SUMS
     sha256sum -c SHA256SUMS
   else
-    shasum -a 256 REVISION IMAGE_ID INSTALL.md LICENSE compose.yaml compose.full.yaml ./*.tar.gz > SHA256SUMS
+    shasum -a 256 REVISION IMAGE_ID INSTALL.md LICENSE compose.yaml compose.full.yaml compose.local.yaml compose.demo.yaml .env.example ./*.tar.gz > SHA256SUMS
     shasum -a 256 -c SHA256SUMS
   fi
 )

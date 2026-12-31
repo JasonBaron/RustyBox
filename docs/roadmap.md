@@ -1,6 +1,6 @@
 # RustyBox console management roadmap
 
-## Community priorities for Alpha 5
+## Community priorities for Alpha 6
 
 My hardware coverage is one PeerPressure console running Aurora. Other configurations need testers. Tell me which setup you use, which step took the most effort and what you'd do differently. A failed or confusing first scan is as useful to hear about as a successful transfer.
 
@@ -17,7 +17,7 @@ Use the [feedback template](../.github/ISSUE_TEMPLATE/alpha-feedback.md). These 
 
 ## Delivery order
 
-**0.16.0-alpha.4** sorts directory entries during ISO creation for repeatable GOD conversions. The [two-pass ZAR transfer](testing.md#alpha-4-repeat-conversion) passed on one title. Confirm launch from Aurora and repeat the test on the release candidate. Use the [release candidate gates](fork-deployment.md#release-candidate-gates) to prioritize fixes. The r-numbers below identify work areas. Some shipped in a different order. Use this table to see what remains.
+**0.16.0-alpha.6** focuses on first-run setup and optional sources. Repeat the [Alpha 5 checks](testing.md#alpha-5-repeat-transfers) on this build. Use the [release candidate gates](fork-deployment.md#release-candidate-gates) to prioritize fixes. The r-numbers below identify work areas. Some shipped in a different order. Use this table to see what remains.
 
 | Priority | Available in the preview | Next acceptance check |
 |---|---|---|

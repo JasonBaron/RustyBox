@@ -415,8 +415,9 @@ const SKINS: &[&str] = &[
 const SKIN_SOURCE: &str = "theodor-ubp · Aurora skins";
 
 const MANAGER_URL: &str =
-    "https://github.com/Tupapa2712/AnyLink360/releases/download/v5.3.0/AnyLink360_Manager.xex";
-const MANAGER_HASH: &str = "6d9168866d0cf976514d9931669ffca8a487bf0a53c84d48bd5932d9907e39cf";
+    "https://github.com/Tupapa2712/AnyLink360/releases/download/v6.1.0/AnyLink360_Manager.xex";
+const MANAGER_HASH: &str = "e2e3f8472eb631083d864a5c1b35edc97cedbf3d14b2b3259d54e2f901c82ffd";
+const MANAGER_SIZE: usize = 4_988_928;
 pub(super) const INSTALLED_MANAGER: &str = "/Hdd1/Apps/AnyLink 360 Manager";
 pub(super) const STAGED_MANAGER: &str = "/Hdd1/Apps/AnyLink360_Manager";
 const SERIES_URL: &str = "https://x360.pistatrack.com/v/series360/Series360.zip";
@@ -459,10 +460,10 @@ pub(super) fn extras(cat: &mut Catalog) {
         title:"AnyLink360 Manager".into(),
         folder:"AnyLink360_Manager".into(),
         url:MANAGER_URL.into(),
-        description:"Controller, Bluetooth and USB audio setup. Copy the Manager, then open it in Aurora to choose the plugin for your console. Use Settings → Update inside an existing Manager.".into(),
+        description:"Manager only. Open it in Aurora for controller, audio and supported USB network adapters. Follow the project upgrade guide for older installations. RustyBox leaves boot settings unchanged.".into(),
         prefix:String::new(),
         blocked:String::new(),
-        version:"5.3.0".into(),
+        version:"6.1.0".into(),
         digest:MANAGER_HASH.into(),
         main_hash:String::new(),
     });
@@ -494,7 +495,7 @@ pub(super) fn package(root: &Path, item: &Item, fetch: bool) -> Result<(Vec<u8>,
     if item.manager() && item.url == MANAGER_URL {
         let file = root.join(format!("{MANAGER_HASH}.xex"));
         if fetch && !file.exists() {
-            let bytes = download(MANAGER_URL, 4 * 1024 * 1024)?;
+            let bytes = download(MANAGER_URL, MANAGER_SIZE)?;
             if sha(&bytes) != MANAGER_HASH {
                 return Err(Error::conflict(
                     "AnyLink360 Manager release checksum mismatch",
@@ -502,7 +503,7 @@ pub(super) fn package(root: &Path, item: &Item, fetch: bool) -> Result<(Vec<u8>,
             }
             fsops::write_private(&file, &bytes)?;
         }
-        let bytes = local_bytes(&file, 4 * 1024 * 1024)?;
+        let bytes = local_bytes(&file, MANAGER_SIZE)?;
         if sha(&bytes) != MANAGER_HASH {
             return Err(Error::conflict("Cached AnyLink360 Manager changed"));
         }

@@ -17,7 +17,7 @@ export async function render(root, ctx) {
         <div><button class="btn primary" id="cv-save">Save</button></div>
       </div>
     </div>
-    <div class="card">
+    <div class="card" id="setup-romm" tabindex="-1">
       <h2>RomM library</h2>
       <p>Read Xbox 360 games from RomM. API mode uses RomM file details, titles, descriptions and covers without a shared drive.</p>
       <p class="muted" id="rm-status" role="status">Checking configuration…</p>
@@ -35,9 +35,9 @@ export async function render(root, ctx) {
         <label class="field">RomM web address<input type="url" id="rm-public" placeholder="https://romm.example.com"></label>
         <button class="btn small" id="rm-public-save">Save address</button>
       </details>
-      <details><summary>Docker settings</summary>
+      <details id="rm-docker"><summary>Docker settings</summary>
         <p>Set <code>RUSTYBOX_ROMM_URL</code> to your RomM base URL and <code>RUSTYBOX_ROMM_TOKEN</code> to a token with platform and ROM read access. Set <code>RUSTYBOX_ROMM_MODE=api</code> for direct downloads. Mount mode remains the default and uses <code>RUSTYBOX_ROMM_ROOT</code> (default <code>/data/library</code>).</p>
-        <p>For API mode, index games after file changes. For mounted libraries, scan the library and refresh the catalog.</p>
+        <p>Recreate RustyBox after changing the environment. For API mode, index games after file changes. For mounted libraries, scan the library and refresh the catalog.</p>
       </details>
     </div>
     <div class="card">
@@ -92,7 +92,7 @@ export async function render(root, ctx) {
         <div class="row"><button class="btn primary" id="au-save">Save</button><button class="btn" id="au-test">Send a test message</button>${st.notify_url_set ? `<button class="btn danger" id="au-remove">Remove address</button>` : ""}<span class="muted" id="au-result"></span></div>
       </div>
     </div>
-    <div class="card">
+    <div class="card" id="setup-security" tabindex="-1">
       <h2>Security</h2>
       ${auth.from_environment
         ? `<p class="notice">The login is set by environment variables (user <b>${esc(auth.user)}</b>). Change it there.</p>`
@@ -105,6 +105,17 @@ export async function render(root, ctx) {
           </div>`}
     </div>
     </div>`;
+  const section = ctx.params.get("section");
+  if (section === "romm" || section === "security") {
+    const target = root.querySelector("#setup-" + section);
+    if (section === "romm") root.querySelector("#rm-docker").open = true;
+    requestAnimationFrame(() => {
+      if (target.isConnected) {
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: "center" });
+      }
+    });
+  }
   const shortcuts = root.querySelector("#shortcuts");
   const boxes = [...shortcuts.querySelectorAll("input[name=shortcut]")];
   shortcuts.querySelector("#show-all").onclick = () => boxes.forEach((box) => { box.checked = true; });
@@ -215,6 +226,7 @@ export async function render(root, ctx) {
     try {
       const enabled = root.querySelector("#auth-on").checked;
       await api("/api/auth/config", { body: { enabled, username: root.querySelector("#auth-user").value, password: root.querySelector("#auth-pass").value || undefined } });
+      ctx.loginEnabled = enabled;
       toast(enabled ? "Login saved" : "Login turned off", "ok");
       root.querySelector("#auth-pass").value = "";
     } catch (e) { toast(e.message, "err"); }

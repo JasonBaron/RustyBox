@@ -91,7 +91,7 @@ pub fn plan(
             .is_some()
     {
         return Err(Error::conflict(
-            "AnyLink360 Manager is already present. Open Settings → Update in the Manager on Xbox.",
+            "AnyLink360 Manager is already present. Follow the AnyLink360 upgrade guide for your installed version.",
         ));
     }
     let dest = if item.series() {

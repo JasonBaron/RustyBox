@@ -38,15 +38,19 @@ export async function render(root, ctx) {
     c.onclick = go;
     c.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } };
   });
-  root.querySelector("#new").onclick = () => newLibrary(kinds, (id) => (location.hash = `library/${id}`));
+  const setup = ctx.params.get("setup") === "local";
+  const create = () => newLibrary(kinds, (id) => (location.hash = `library/${id}`), setup);
+  root.querySelector("#new").onclick = create;
+  if (setup && root.isConnected) create();
 }
 
-function newLibrary(kinds, done) {
+function newLibrary(kinds, done, setup) {
   const paths = [];
   const modal = el(`
     <div class="modal-bg"><div class="modal">
       <header>New library</header>
       <div class="body" style="display:flex;flex-direction:column;gap:12px;padding-top:14px">
+        ${setup ? `<div class="notice">Set <code>RUSTYBOX_GAMES_PATH</code> to an existing host folder and start Compose with both <code>compose.yaml</code> and <code>compose.local.yaml</code>. In Portainer, mount the folder at <code>/data/games</code> read-only. Choose <b>Add folder → On this server</b> and select the matching folder inside the container.</div>` : ""}
         <label class="field">Name<input type="text" id="nl-name" placeholder="e.g. ISO games"></label>
         <label class="field">Type<select id="nl-kind">${kinds.map((k) => `<option value="${k.id}">${k.icon} ${esc(k.label)} — ${esc(k.blurb)}</option>`).join("")}</select></label>
         <div><div class="muted" style="margin-bottom:6px">Folders (add as many as you like, from any disk)</div>
@@ -70,6 +74,7 @@ function newLibrary(kinds, done) {
   q("#nl-cancel").onclick = () => modal.remove();
   q("#nl-ok").onclick = async () => {
     try {
+      if (setup && !paths.length) throw new Error("Add a folder before creating this library.");
       const r = await api("/api/libraries", { body: { name: q("#nl-name").value, kind: q("#nl-kind").value, paths } });
       modal.remove();
       toast("Library created", "ok");

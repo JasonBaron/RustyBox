@@ -324,7 +324,7 @@ fn listing(root: &Path, console: Option<&Console>) -> Result<Value, Error> {
             .get(&dest.to_ascii_lowercase())
             .is_some_and(|v| catalog::newer(v, &i.version));
         let state = if i.manager() && dest == catalog::INSTALLED_MANAGER {
-            problem = "Use Manager → Settings → Update on Xbox".into();
+            problem = "Follow the AnyLink360 upgrade guide for the installed version".into();
             "Detected"
         } else if i.manager() && found.is_some() {
             "Staged"

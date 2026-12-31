@@ -1,0 +1,10 @@
+# Combine with compose.yaml when using existing game directories.
+services:
+  rustybox:
+    volumes:
+      - type: bind
+        source: "${RUSTYBOX_GAMES_PATH:?Specify an existing absolute games directory on the Docker host}"
+        target: /data/games
+        read_only: true
+        bind:
+          create_host_path: false

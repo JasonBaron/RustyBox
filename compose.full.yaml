@@ -16,11 +16,12 @@ x-user: &user
 services:
   rustybox:
     <<: *common
-    image: "${RUSTYBOX_IMAGE:-local/rustybox:0.16.0-alpha.5}"
-    pull_policy: never
+    image: "${RUSTYBOX_IMAGE:-local/rustybox:0.16.0-alpha.6}"
+    platform: linux/amd64
+    pull_policy: "${RUSTYBOX_PULL_POLICY:-never}"
     init: true
     stop_grace_period: 30s
-    ports: ["127.0.0.1:8088:8080"]
+    ports: ["127.0.0.1:${RUSTYBOX_PORT:-8088}:8080"]
     environment:
       RUSTYBOX_TLS_BIND: "off"
       RUSTYBOX_TEMP_DIR: /scratch

@@ -12,7 +12,7 @@ if [[ ${GITHUB_REF:-} == refs/tags/* && $GITHUB_REF != "refs/tags/v$version" ]];
   echo "Expected tag v$version" >&2
   exit 1
 fi
-for file in compose.yaml compose.full.yaml README.md docs/installation.md; do
+for file in compose.yaml compose.full.yaml compose.demo.yaml README.md docs/installation.md; do
   grep -Fq "local/rustybox:$version" "$file" || { echo "Missing preview image version in $file" >&2; exit 1; }
 done
 for file in scripts/*.sh; do bash -n "$file"; done

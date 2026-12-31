@@ -2,8 +2,9 @@
 # See docs/installation.md for Portainer, RomM, upgrades and rollback.
 services:
   rustybox:
-    image: "${RUSTYBOX_IMAGE:-local/rustybox:0.16.0-alpha.5}"
-    pull_policy: never
+    image: "${RUSTYBOX_IMAGE:-local/rustybox:0.16.0-alpha.6}"
+    platform: linux/amd64
+    pull_policy: "${RUSTYBOX_PULL_POLICY:-never}"
     restart: unless-stopped
     logging:
       driver: json-file
@@ -13,10 +14,10 @@ services:
     init: true
     stop_grace_period: 30s
     ports:
-      - "127.0.0.1:8088:8080"
+      - "127.0.0.1:${RUSTYBOX_PORT:-8088}:8080"
     volumes:
       - "${RUSTYBOX_CONFIG_PATH:-./config}:/config"
-      # Optional library. Use an existing absolute path on the Docker host.
+      # Local folders: use compose.local.yaml or add a read-only mount here in Portainer.
       # - /srv/games:/data/games:ro
       # Optional writable scratch space for archive extraction and conversion.
       # - /srv/rustybox-temp:/scratch
@@ -26,8 +27,10 @@ services:
       # Set both login values in the environment or set up login in the UI.
       RUSTYBOX_AUTH_USER: "${RUSTYBOX_AUTH_USER:-}"
       RUSTYBOX_AUTH_PASSWORD: "${RUSTYBOX_AUTH_PASSWORD:-}"
-      # In API mode the server reads game metadata and files directly from RomM.
+      # For direct RomM access set mode=api, URL and read token together.
+      # Keep the blank mode compatible with existing mounted libraries.
       RUSTYBOX_ROMM_MODE: "${RUSTYBOX_ROMM_MODE:-}"
+      RUSTYBOX_ROMM_ROOT: "${RUSTYBOX_ROMM_ROOT:-/data/library}"
       RUSTYBOX_ROMM_URL: "${RUSTYBOX_ROMM_URL:-}"
       RUSTYBOX_ROMM_TOKEN: "${RUSTYBOX_ROMM_TOKEN:-}"
       # To control ownership of newly created library files, set these together.

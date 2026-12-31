@@ -4,7 +4,7 @@
 
 ## Scope
 
-The current alpha is **0.16.0-alpha.5**. Its feature baseline is r14a. The UI and `/api/status` expose the package version, work milestone and source revision. Use the commit and image ID to identify a specific build. Neither a healthy container nor a file checksum confirms that an application launches on hardware.
+The current alpha is **0.16.0-alpha.6**. Its feature baseline is r15. The UI and `/api/status` expose the package version, work milestone and source revision. Use the commit and image ID to identify a specific build. Neither a healthy container nor a file checksum confirms that an application launches on hardware.
 
 ## Build and package a preview
 

@@ -65,7 +65,7 @@ For standalone .7z files use a stable filename matching the installed folder. An
 
 [Series360](https://x360.pistatrack.com/dashboard) 0.12.145 uses a pinned ZIP checksum. New installs use `/Hdd1/Apps/Series360`. Existing Series360 folders in Apps, Tools or Dashboards take precedence. Multiple locations block the review. Launch `default.xex` manually. RustyBox leaves Aurora and boot settings alone.
 
-The Skins category includes three [Aurora skins](https://github.com/theodor-ubp/xbox360-skins-aurora). Install only from sources you trust. For [AnyLink360](https://github.com/Tupapa2712/AnyLink360), review Manager 5.3.0 in Apps or import the standalone Manager XEX. The GitHub release must match its SHA-256. Staged means the installer is ready to open in Aurora. RustyBox leaves plugin variants, activation and boot settings to the Manager. If the installed Manager is detected under /Hdd1/Apps/AnyLink 360 Manager, use its Settings → Update instead.
+The Skins category includes three [Aurora skins](https://github.com/theodor-ubp/xbox360-skins-aurora). Install only from sources you trust. For [AnyLink360](https://github.com/Tupapa2712/AnyLink360), review [Manager 6.1.0](https://github.com/Tupapa2712/AnyLink360/releases/tag/v6.1.0) in Apps or import the standalone Manager XEX. The GitHub release must match its SHA-256. Staged means the installer is ready to open in Aurora. RustyBox leaves plugin variants, activation and boot settings to the Manager. If the installed Manager is detected under /Hdd1/Apps/AnyLink 360 Manager, follow the [upstream update instructions](https://github.com/Tupapa2712/AnyLink360#update-from-53-or-earlier) for your installed version.
 
 ### Game-specific extras
 

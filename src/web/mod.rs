@@ -3,7 +3,7 @@
 //! Read-only queries run in-process. Anything long (scans, conversions, transfers) is a job
 //! (see `crate::jobs`) that browsers follow over Server-Sent Events.
 
-const BUILD: &str = "r14a";
+const BUILD: &str = "r15";
 fn revision() -> &'static str {
     option_env!("RUSTYBOX_REVISION").unwrap_or("local")
 }

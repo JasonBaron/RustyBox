@@ -364,6 +364,14 @@ fn manager_setup_is_staged_until_installed() {
     let mut cat = Catalog::default();
     catalog::extras(&mut cat);
     let i = cat.items.iter().find(|i| i.manager()).unwrap();
+    assert_eq!(i.version, "6.1.0");
+    let cache = dir.join(format!("{}.xex", i.digest));
+    fs::write(&cache, vec![0; 4_988_928]).unwrap();
+    let err = catalog::package(&dir, i, false).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("Cached AnyLink360 Manager changed")
+    );
     let files = package::unpack(&dir, i, b"XEX2 manager mock fixture").unwrap();
     assert!(
         install::plan(

@@ -1,6 +1,6 @@
 # Install, upgrade and roll back RustyBox
 
-Use Docker Engine on Linux AMD64 with the Compose plugin or Portainer. This guide uses the locally built image `local/rustybox:0.16.0-alpha.5`. Run commands on the Docker host. No registry pull is required for a saved image.
+Use Docker Engine on Linux AMD64 with the Compose plugin or Portainer. This guide uses the locally built image `local/rustybox:0.16.0-alpha.6`. Run commands on the Docker host. No registry pull is required for a saved image.
 
 **RomM is optional.** Run RustyBox on its own with read-only game folders mounted in Docker, connect it to the RomM API, or use both. ROMarr is optional too. See [Local libraries](#local-libraries) or [RomM API](#romm-api) below.
 
@@ -20,23 +20,23 @@ Place the preview files in a fresh directory. Compare the checksum manifest with
 
 ```bash
 sha256sum -c SHA256SUMS
-docker image load -i rustybox-0.16.0-alpha.5-linux-amd64.tar.gz
-docker image inspect local/rustybox:0.16.0-alpha.5 \
+docker image load -i rustybox-0.16.0-alpha.6-linux-amd64.tar.gz
+docker image inspect local/rustybox:0.16.0-alpha.6 \
   --format '{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}'
 ```
 
-Expect `linux/amd64` and the commit in `REVISION`. Check the loaded image ID against the included `IMAGE_ID` file with `docker image inspect --format "{{.Id}}" local/rustybox:0.16.0-alpha.5`. The bundle also contains a source archive. Extract it for the Compose file, scripts and full guides.
+Expect `linux/amd64` and the commit in `REVISION`. Check the loaded image ID against the included `IMAGE_ID` file with `docker image inspect --format "{{.Id}}" local/rustybox:0.16.0-alpha.6`. The bundle also contains a source archive. Extract it for the Compose file, scripts and full guides.
 
 ```bash
-tar -xzf rustybox-0.16.0-alpha.5-source.tar.gz
-cd rustybox-0.16.0-alpha.5
+tar -xzf rustybox-0.16.0-alpha.6-source.tar.gz
+cd rustybox-0.16.0-alpha.6
 ```
 
 ## Fresh installation
 
 1. Pick one persistent installation directory. Keep the same Compose project and config path across upgrades. When running from a versioned source folder, copy `compose.yaml` to the persistent directory first.
 2. By default the server writes to `./config`. To use another location, set `RUSTYBOX_CONFIG_PATH` in a private `.env` file to a dedicated absolute host path. For a large library, map a separate writable path to `/scratch` and set `RUSTYBOX_TEMP_DIR=/scratch`. Review peak temporary space for each transfer.
-3. Pick one or both source options below. The stock stack can start empty. Keep credentials outside source control and restrict the permissions on `.env`.
+3. For Xbox only, leave both sources unset. For local games, follow the overlay steps below and keep both files in every Compose command. For direct RomM access set all three variables below. Keep credentials outside source control and restrict the permissions on `.env`.
 4. In the persistent directory run the commands below.
 
 ```bash
@@ -48,6 +48,12 @@ docker compose logs --tail=30 rustybox
 ```
 
 Open [the UI](http://127.0.0.1:8088). On another computer, use an SSH tunnel such as `ssh -N -L 8088:127.0.0.1:8088 user@docker-host`. Set a login in **Settings → Security**. You can also set both `RUSTYBOX_AUTH_USER` and `RUSTYBOX_AUTH_PASSWORD` before launch. Environment credentials take priority. Keep access private. For a reverse proxy, use authenticated HTTPS and route to the container on a shared private network or the host loopback binding. The browser drive feature needs a secure browser context.
+
+### First run
+
+Open **Dashboard → Get started with RustyBox**. Choose **Connect Xbox** to test FTP and save the console without a library. Use **Scan console** to inventory games. You can add sources later. Existing installations can expand **Setup guide** or open **#dashboard?setup** to see all options. The guide never launches a scan or transfer on its own.
+
+To try the interface without a console, run `docker compose -p rustybox-demo -f compose.demo.yaml up -d --wait` and open [the demo](http://127.0.0.1:18088). Remove it with `docker compose -p rustybox-demo -f compose.demo.yaml down`. Run the demo file alone. Never point it at real data.
 
 ### RomM API
 
@@ -63,15 +69,16 @@ Recreate the container after changing environment values. Open **Settings → Ro
 
 ### Local libraries
 
-For standalone use, leave the RomM settings blank. In `compose.yaml`, uncomment the library mount under `services.rustybox.volumes`. Replace `/srv/games` with an existing folder on the Docker host. Keep the configuration mount and the `:ro` flag on your source.
+Place [compose.local.yaml](../compose.local.yaml) alongside [compose.yaml](../compose.yaml). Set `RUSTYBOX_GAMES_PATH=/srv/games` in the project’s private `.env`, using your existing absolute host path. The overlay refuses to create a missing directory. Leave RomM values unset for local-only use.
 
-```yaml
-volumes:
-  - "${RUSTYBOX_CONFIG_PATH:-./config}:/config"
-  - /srv/games:/data/games:ro
+```bash
+docker compose -f compose.yaml -f compose.local.yaml config --quiet
+docker compose -f compose.yaml -f compose.local.yaml up -d --wait
 ```
 
-Start or recreate RustyBox with `docker compose up -d --wait`. Open **Libraries**, select the matching type and add the path **inside the container**. For example, if the host has `/srv/games/isos`, add `/data/games/isos` as **ISO games**.
+For a single-file Portainer stack, uncomment the read-only games mount in the base file and replace `/srv/games` with the existing host path. Keep the config volume.
+
+Open **Dashboard → Add local library**. Select the matching type and add the path **inside the container**. For example, if the host has `/srv/games/isos`, add `/data/games/isos` as **ISO games**.
 
 | Folder contents | Library type |
 | --- | --- |
