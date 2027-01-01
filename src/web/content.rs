@@ -51,7 +51,22 @@ async fn status(State(st): S) -> Json<Value> {
             )
         })
         .collect();
-    Json(json!({"fetched": st.content.fetched(), "counts": counts, "mock": st.content.is_mock()}))
+    let dir = st.cfg.config_dir.clone();
+    let health = tokio::task::spawn_blocking(move || {
+        let report = validation::Report::read(&dir);
+        report.health.map(|h| {
+            json!({
+                "checked": report.checked, "checks": report.files.len(),
+                "paths": h.paths, "warnings": h.warnings, "affected": h.affected
+            })
+        })
+    })
+    .await
+    .ok()
+    .flatten();
+    Json(
+        json!({"fetched": st.content.fetched(), "counts": counts, "mock": st.content.is_mock(), "health": health}),
+    )
 }
 
 /// Fetch the database again (a job).

@@ -1,6 +1,6 @@
 # Install, upgrade and roll back RustyBox
 
-Use Docker Engine on Linux AMD64 with the Compose plugin or Portainer. This guide uses the locally built image `local/rustybox:0.16.0-alpha.6`. Run commands on the Docker host. No registry pull is required for a saved image.
+Use Docker Engine on Linux AMD64 with the Compose plugin, Komodo or Portainer. This guide uses the locally built image `local/rustybox:0.16.0-alpha.7`. Run commands on the Docker host. No registry pull is required for a saved image.
 
 **RomM is optional.** Run RustyBox on its own with read-only game folders mounted in Docker, connect it to the RomM API, or use both. ROMarr is optional too. See [Local libraries](#local-libraries) or [RomM API](#romm-api) below.
 
@@ -20,16 +20,16 @@ Place the preview files in a fresh directory. Compare the checksum manifest with
 
 ```bash
 sha256sum -c SHA256SUMS
-docker image load -i rustybox-0.16.0-alpha.6-linux-amd64.tar.gz
-docker image inspect local/rustybox:0.16.0-alpha.6 \
+docker image load -i rustybox-0.16.0-alpha.7-linux-amd64.tar.gz
+docker image inspect local/rustybox:0.16.0-alpha.7 \
   --format '{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}'
 ```
 
-Expect `linux/amd64` and the commit in `REVISION`. Check the loaded image ID against the included `IMAGE_ID` file with `docker image inspect --format "{{.Id}}" local/rustybox:0.16.0-alpha.6`. The bundle also contains a source archive. Extract it for the Compose file, scripts and full guides.
+Expect `linux/amd64` and the commit in `REVISION`. Check the loaded image ID against the included `IMAGE_ID` file with `docker image inspect --format "{{.Id}}" local/rustybox:0.16.0-alpha.7`. The bundle also contains a source archive. Extract it for the Compose file, scripts and full guides.
 
 ```bash
-tar -xzf rustybox-0.16.0-alpha.6-source.tar.gz
-cd rustybox-0.16.0-alpha.6
+tar -xzf rustybox-0.16.0-alpha.7-source.tar.gz
+cd rustybox-0.16.0-alpha.7
 ```
 
 ## Fresh installation
@@ -87,6 +87,14 @@ Open **Dashboard → Add local library**. Select the matching type and add the p
 | Games on Demand title folders | GOD games |
 
 Scan the library and confirm the title in **Games**. Use **Console** to compare it with the Xbox. Give writable access only to dedicated destinations. See [configuration](configuration.md) for file ownership, [drive agent](drives-and-import.md) for remote disks and [USB tools](usb-and-extras.md) for optional devices.
+
+### Komodo
+
+For an existing Git-backed stack, load the matching image on the managed Docker host. Update only the RustyBox image in the linked Compose source, leaving the project name, volumes and environment unchanged. Pull the linked repo in Komodo and confirm the expected revision.
+
+Before upgrading, check for active transfers and back up the configuration. For a single-service deployment, select only `rustybox`. Use `--no-deps` and `--pull never` for a local image. If the stack has `--no-recreate`, temporarily replace that flag with `--no-deps` while other deployments are idle. Keep stack teardown disabled. Restore the original flags afterward.
+
+Verify the running container's image ID against the local build and check `/api/status` for the expected version. Check the library paths and console list. To roll back, revert the image pin and repeat the same single-service procedure.
 
 ### Portainer
 

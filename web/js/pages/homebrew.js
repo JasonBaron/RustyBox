@@ -30,7 +30,7 @@ export async function render(root, ctx) {
         <p>Use the Skins filter to review Aurora themes. Filter by Dashboards to try Series360 alongside Aurora. Launch default.xex manually. Startup settings stay unchanged.</p>
         <p>For more options, browse <a href="https://github.com/catppuccin/aurora" target="_blank" rel="noopener noreferrer">Catppuccin for Aurora ↗</a> or
         <a href="https://github.com/Tupapa2712/AnyLink360" target="_blank" rel="noopener noreferrer">AnyLink360 ↗</a>.
-        Find AnyLink360 Manager under Apps. Staged means the setup file is on your Xbox. Open it from Aurora to finish setup.</p>
+        Find AnyLink360 Manager under Apps. If it says Staged, use Aurora’s File Manager to open the installer. Scanning alone does not install the plugin.</p>
       </details>
       <p class="muted" id="hb-date"></p>
       <div role="status" id="hb-progress" aria-live="polite"></div>
@@ -76,7 +76,11 @@ export async function render(root, ctx) {
         ${i.receipt?`<p>Last reviewed ${esc(i.receipt.version)} · ${fmtTime(i.receipt.when)} · ${esc(i.receipt.source)}</p>`:""}</details></td>
         <td data-label="Source">${esc(i.source)}${i.local && i.source!=="Local package"?"<br>Local file":""}</td>
         <td data-label="Xbox"><span class="badge">${esc(i.state)}</span> <small class="muted">${esc(i.evidence)}</small>
-        <div class="mono muted">${esc(i.target)}</div>${i.shared?"<small>Shared by multiple variants</small>":""}</td>
+        <div class="mono muted">${esc(i.target)}</div>
+        ${i.state==="Staged" && i.filename?.toLowerCase()==="anylink360_manager.xex" ? `<p>In Aurora, open File Manager and run</p>
+          <div class="mono" style="overflow-wrap:anywhere">${esc(i.target)}/AnyLink360_Manager.xex</div>
+          <p>Back up your loader configuration first. For Peer Pressure, back up pploader.ini. Install online, restart, then check for PLUGIN ACTIVE in the Manager.</p>` : ""}
+        ${i.shared?"<small>Shared by multiple variants</small>":""}</td>
         <td class="pkg-actions">${i.state==="Newer installed"?"Keep newer version":i.problem?esc(i.problem):`<button class="btn small" data-review="${esc(i.id)}">Review…</button>`}</td></tr>`).join("")}</tbody></table></div>`;
     gate();
   }
@@ -126,7 +130,7 @@ export async function render(root, ctx) {
       ${plan.directories?.length?`<p>Ensure these folders exist</p>${plan.directories.map(d=>`<div class="mono">${esc(d)}</div>`).join("")}`:""}
       ${item.roms?"<p>Preserve keeps a different ROM already at that path. Applying downloads the selected files again and rechecks the plan.</p>":""}
       <p>Changed originals stay beside the files as .bak backups. Existing settings and unrelated files stay in place. Nothing is launched or enabled.</p>
-      ${item.filename?.toLowerCase()==="anylink360_manager.xex"?"<p>Only the Manager is copied. Open it from Aurora to configure AnyLink360. RustyBox leaves plugin slots and launch.ini unchanged.</p>":""}
+      ${item.filename?.toLowerCase()==="anylink360_manager.xex"?"<p>This copies only the installer. Run AnyLink360_Manager.xex in Aurora’s File Manager. RustyBox leaves plugin slots, pploader.ini and launch.ini unchanged.</p>":""}
       ${item.shared ? '<div class="notice">Multiple versions use this folder. Check the selected variant.</div>' : ""}
       <div class="notice">Only install packages you trust. Hashes verify file contents, not the publisher.</div>
       <table><thead><tr><th>Action</th><th>File</th><th>Size</th></tr></thead><tbody>

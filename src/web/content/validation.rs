@@ -16,6 +16,17 @@ pub(super) struct Report {
     pub scope: String,
     pub catalog: Option<i64>,
     pub files: HashMap<String, Check>,
+    #[serde(default)]
+    pub health: Option<Health>,
+}
+
+// One file may have several catalog entries with different install targets.
+// Keep each result for installation but report affected paths only once.
+#[derive(Default, Serialize, Deserialize)]
+pub(super) struct Health {
+    pub paths: usize,
+    pub warnings: usize,
+    pub affected: usize,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -70,8 +81,13 @@ fn validate(
     if !m.is_file() || m.len() != size as u64 || library::scan::mtime_secs(&m) != mtime {
         return Err(Error::validation("File changed during indexing"));
     }
-    if size == 0 || m.len() > LIMIT {
-        return Err(Error::validation("Empty file or larger than 128 MiB"));
+    if size == 0 {
+        return Err(Error::validation("Empty local file"));
+    }
+    if m.len() > LIMIT {
+        return Err(Error::validation(
+            "Archive larger than the 128 MiB validation limit",
+        ));
     }
     let mut bytes = Vec::new();
     file.take(LIMIT + 1).read_to_end(&mut bytes)?;
@@ -91,6 +107,16 @@ fn validate(
 fn check_package(bytes: &[u8], rel: &str, paths: &[String]) -> Result<(), Error> {
     if rel.to_ascii_lowercase().ends_with(".xex") {
         return check_xex(bytes);
+    }
+    if bytes.starts_with(b"Rar!\x1a\x07") {
+        return Err(Error::validation(
+            "RAR archive labeled ZIP. Requires manual review",
+        ));
+    }
+    if bytes.starts_with(b"7z\xbc\xaf\x27\x1c") {
+        return Err(Error::validation(
+            "7z archive labeled ZIP. Requires manual review",
+        ));
     }
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes))
         .map_err(|_| Error::validation("Unreadable ZIP directory"))?;
@@ -137,6 +163,17 @@ fn check_package(bytes: &[u8], rel: &str, paths: &[String]) -> Result<(), Error>
         if name.to_ascii_lowercase().ends_with(".xex") {
             check_xex(&head[..n])?
         }
+        // Ignore the Aurora skins pack's instruction marker only when
+        // explicit skin filenames are selected. Other empty files still fail.
+        if size == 0
+            && name.rsplit('/').next() == Some("1.MOVE TO SKINS FOLDER IN AURORA")
+            && paths.len() > 1
+            && paths
+                .iter()
+                .all(|p| p.to_ascii_lowercase().ends_with(".xzp"))
+        {
+            continue;
+        }
         if size > 0 {
             names.push(name)
         } else {
@@ -148,18 +185,7 @@ fn check_package(bytes: &[u8], rel: &str, paths: &[String]) -> Result<(), Error>
     }
     names.sort();
     let targets: Vec<_> = paths.iter().map(|p| p.replace('\\', "/")).collect();
-    let mapped = install::map_files(&targets, &names)?;
-    let mut destinations = HashSet::new();
-    for (src, target) in mapped {
-        if !destinations.insert(target.to_ascii_lowercase())
-            || (target.to_ascii_lowercase().ends_with(".xex")
-                && !src.to_ascii_lowercase().ends_with(".xex"))
-        {
-            return Err(Error::validation(
-                "ZIP contents do not match the install targets",
-            ));
-        }
-    }
+    install::map_files(&targets, &names)?;
     Ok(())
 }
 
@@ -175,16 +201,36 @@ mod tests {
     use super::*;
     use std::io::Write;
     fn archive(name: &str, content: &[u8]) -> Vec<u8> {
+        bundle(&[(name, content)])
+    }
+    fn bundle(files: &[(&str, &[u8])]) -> Vec<u8> {
         let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
-        z.start_file(
-            name,
-            zip::write::SimpleFileOptions::default()
-                .compression_method(zip::CompressionMethod::Stored),
-        )
-        .unwrap();
-        z.write_all(content).unwrap();
+        for &(name, content) in files {
+            z.start_file(
+                name,
+                zip::write::SimpleFileOptions::default()
+                    .compression_method(zip::CompressionMethod::Stored),
+            )
+            .unwrap();
+            z.write_all(content).unwrap();
+        }
         z.finish().unwrap().into_inner()
     }
+    #[test]
+    fn identified_archive_formats_and_marker_rules() {
+        for (magic, label) in [(b"Rar!\x1a\x07", "RAR"), (b"7z\xbc\xaf\x27\x1c", "7z")] {
+            let err = check_package(magic, "app.zip", &[]).unwrap_err();
+            assert!(err.to_string().contains(label));
+        }
+        let paths = ["skins/a.xzp".into(), "skins/b.xzp".into()];
+        let skins = |empty| bundle(&[(empty, b""), ("folder/b.xzp", b"b"), ("folder/a.xzp", b"a")]);
+        let with_marker = skins("folder/1.MOVE TO SKINS FOLDER IN AURORA");
+        assert!(check_package(&with_marker, "pack.zip", &paths).is_ok());
+        assert!(check_package(&with_marker, "pack.zip", &["skins/".into()]).is_err());
+        assert!(check_package(&skins("other"), "pack.zip", &paths).is_err());
+        assert!(check_package(&skins("folder/A.XZP"), "pack.zip", &paths).is_err());
+    }
+
     #[test]
     fn validates_local_packages_without_unpacking() {
         let paths = vec!["Aurora/Trainer.xex".into()];

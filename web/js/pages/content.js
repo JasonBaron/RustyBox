@@ -66,8 +66,23 @@ function localInfo(i) {
       </div>`).join("")}</details>` : ""}`;
 }
 
+export function libraryHealth(health, romm) {
+  const missing = romm?.unavailable_paths || [];
+  const local = health
+    ? `<strong>${health.affected} of ${health.paths} local files need review</strong>
+      <span class="muted"> · ${health.warnings} warnings across ${health.checks} install checks · ${fmtTime(health.checked)}</span>`
+    : "No local validation results yet.";
+  return `<summary>Library health · ${local}${missing.length ? " · " + missing.length + " unavailable in RomM" : ""}</summary>
+    <p>Each local path counts once, even if several packages use it. Choose a category and filter by <b>Needs review</b> to see individual warnings.</p>
+    ${missing.length ? `<p>RomM returned HTTP 404 for these files. Check the original paths and disc numbers before replacing anything. <a href="#settings?section=romm">Review RomM settings</a></p>
+    <ul style="max-height:180px;overflow:auto;overflow-wrap:anywhere">${missing.map(p=>`<li>${esc(p)}</li>`).join("")}</ul>` : ""}`;
+}
+
 export async function render(root, ctx) {
-  const [status, consoles, libs] = await Promise.all([api("/api/content/status"), api("/api/consoles"), api("/api/libraries")]);
+  const [status, consoles, libs, romm] = await Promise.all([
+    api("/api/content/status"), api("/api/consoles"), api("/api/libraries"),
+    api("/api/romm").catch(() => null)
+  ]);
   const titleId = ctx.params?.get("title") || "";
   let kind = titleId ? (ctx.params.get("kind") || "trainers") : sessionStorage.getItem("content-kind") || "trainers";
   if (!KINDS.some(([k]) => k === kind)) kind = "trainers";
@@ -85,6 +100,7 @@ export async function render(root, ctx) {
       ${indexed ? '<button class="btn" id="c-scan">Check local files</button>' : ""}
       <a class="btn" href="#homebrew">Manage homebrew</a>
       <button class="btn ${total ? "" : "primary"}" id="c-refresh">${total ? "Refresh Arisen" : "Download Arisen catalog"}</button></div>
+    <details id="c-health" class="card" style="margin-bottom:12px">${libraryHealth(status.health, romm)}</details>
     <div class="row tabs" style="margin-bottom:10px;flex-wrap:wrap">${KINDS.map(([k, l]) => `<button class="btn ${k === kind ? "primary" : ""}" data-kind="${k}">${l} <span class="muted">${status.counts[k] ?? 0}</span></button>`).join("")}</div>
     <div class="card">
       ${hasXbox ? `<div class="row" style="flex-wrap:wrap;margin-bottom:12px">
@@ -136,6 +152,11 @@ export async function render(root, ctx) {
         if (!active()) return;
         label.innerHTML = `<a href="#jobs/${result.job}">${local ? "Local files" : "Xbox"} #${result.job}</a> · ${esc(job.step || job.status)}`;
         if (job.status === "done") {
+          if (local) {
+            const currentStatus = await api("/api/content/status");
+            if (!active()) return;
+            $("#c-health").innerHTML = libraryHealth(currentStatus.health, romm);
+          }
           offset = 0;
           await load();
           return;

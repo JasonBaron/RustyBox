@@ -147,8 +147,13 @@ impl Downloads {
                             let mut copy = candidate.clone();
                             // Changes to catalog destinations require a new validation too.
                             copy.key = digest(
-                                &serde_json::to_vec(&(&copy.key, &f.url, &f.install_paths))
-                                    .expect("string tuple"),
+                                &serde_json::to_vec(&(
+                                    "mapping-v2",
+                                    &copy.key,
+                                    &f.url,
+                                    &f.install_paths,
+                                ))
+                                .expect("string tuple"),
                             );
                             if let Some(check) = self.1.files.get(&copy.key) {
                                 copy.check = check.clone();
@@ -414,6 +419,8 @@ pub(super) async fn validate(st: &AppState, job: Arc<Job>, scope: String) -> Res
             ..Default::default()
         };
         let total = candidates.len();
+        let mut paths = HashSet::new();
+        let mut affected = HashSet::new();
         let mut bad = 0;
         // Limit concurrent reads and memory even on large hosts.
         use rayon::prelude::*;
@@ -447,9 +454,11 @@ pub(super) async fn validate(st: &AppState, job: Arc<Job>, scope: String) -> Res
                     .collect()
             });
             for (key, copy, check) in checked {
+                let path = (copy.root.as_str(), copy.relpath.as_str());
+                paths.insert(path);
                 if let Some(problem) = &check.problem {
                     bad += 1;
-                    if bad <= 20 {
+                    if affected.insert(path) && affected.len() <= 20 {
                         job.log(format!("{} · {problem}", copy.relpath));
                     }
                 }
@@ -459,11 +468,18 @@ pub(super) async fn validate(st: &AppState, job: Arc<Job>, scope: String) -> Res
         if job.is_cancelled() {
             return Ok(());
         }
+        let health = validation::Health {
+            paths: paths.len(),
+            warnings: bad,
+            affected: affected.len(),
+        };
+        let summary = format!(
+            "{} local files · {} need review · {bad} warnings across {total} catalog checks",
+            health.paths, health.affected
+        );
+        report.health = Some(health);
         report.save(&dir)?;
-        job.step(format!(
-            "Checked {total} matched files · {} passed · {bad} need review",
-            total - bad
-        ));
+        job.step(summary);
         Ok::<_, Error>(())
     })
     .await
@@ -518,7 +534,8 @@ async fn start(st: Arc<AppState>, auto: bool) -> ApiResult<Json<Value>> {
         let report = tokio::task::spawn_blocking(move || Report::read(&dir))
             .await
             .map_err(|_| ApiError::bad("Could not read validation history"))?;
-        if report.scope == scope
+        if report.health.is_some()
+            && report.scope == scope
             && report.checked != 0
             && now().saturating_sub(report.checked) < 3600
             && report.catalog == st.content.fetched()

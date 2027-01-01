@@ -336,9 +336,8 @@ fn is_dir_path(p: &str) -> bool {
     p.ends_with('/') || !p.rsplit('/').next().unwrap_or("").contains('.')
 }
 
-/// Map downloaded files onto install paths. One path: everything goes under it (or, if it names
-/// a file, the single file goes there). As many paths as files: one each, in order. Otherwise
-/// every file goes to every path.
+/// Match explicit file destinations by unique leaf name. Only directory-only
+/// layouts use the catalog's original positional or fan-out behavior.
 pub fn map_files(targets: &[String], files: &[String]) -> Result<Vec<(String, String)>, Error> {
     let mut out = Vec::new();
     let put = |t: &str, rel: &str, only_name: bool| -> String {
@@ -385,6 +384,27 @@ pub fn map_files(targets: &[String], files: &[String]) -> Result<Vec<(String, St
                 }
             }
         }
+        _ if targets.iter().any(|t| !is_dir_path(t)) => {
+            // A dotless target can be a content package (e.g. NXE2GOD).
+            // In mixed layouts require an exact file match for it as well.
+            let mut by_name = std::collections::HashMap::new();
+            for file in files {
+                let name = file.rsplit('/').next().unwrap_or(file).to_lowercase();
+                by_name
+                    .entry(name)
+                    .and_modify(|v| *v = None)
+                    .or_insert(Some(file));
+            }
+            for target in targets {
+                let leaf = target.rsplit('/').next().unwrap_or(target);
+                let Some(Some(file)) = by_name.get(&leaf.to_lowercase()) else {
+                    return Err(Error::validation(format!(
+                        "Expected one file named {leaf}. Review this package's install paths."
+                    )));
+                };
+                out.push(((*file).clone(), target.clone()));
+            }
+        }
         n if n == files.len() => {
             for (t, f) in targets.iter().zip(files) {
                 out.push((f.clone(), put(t, f, true)));
@@ -396,6 +416,19 @@ pub fn map_files(targets: &[String], files: &[String]) -> Result<Vec<(String, St
                     out.push((f.clone(), put(t, f, is_dir_path(t))));
                 }
             }
+        }
+    }
+    let mut destinations = std::collections::HashSet::new();
+    for (source, target) in &out {
+        if !destinations.insert(target.to_lowercase()) {
+            return Err(Error::validation("Duplicate console destination"));
+        }
+        if target.to_ascii_lowercase().ends_with(".xex")
+            && !source.to_ascii_lowercase().ends_with(".xex")
+        {
+            return Err(Error::validation(
+                "Expected an XEX executable at this destination",
+            ));
         }
     }
     Ok(out)
@@ -719,6 +752,42 @@ mod tests {
             assert!(r(path).is_err(), "{path}");
         }
     }
+    #[test]
+    fn explicit_files_match_by_name_without_guessing() {
+        let targets = ["apps/Tool.xex".to_string(), "apps/User.ini".to_string()];
+        let mut files = vec!["sub/user.ini".into(), "TOOL.XEX".into()];
+        let expected = vec![
+            ("TOOL.XEX".into(), targets[0].clone()),
+            ("sub/user.ini".into(), targets[1].clone()),
+        ];
+        assert_eq!(map_files(&targets, &files).unwrap(), expected);
+        files.insert(0, "README.txt".into());
+        assert_eq!(map_files(&targets, &files).unwrap(), expected);
+        files.push("other/Tool.xex".into());
+        assert!(map_files(&targets, &files).is_err());
+        assert!(map_files(&targets, &["one.xex".into(), "user.ini".into()]).is_err());
+        assert!(map_files(&targets[..1], &["xenon.elf".into()]).is_err());
+        assert!(
+            map_files(
+                &["A/File.ini".into(), "a/file.INI".into()],
+                &["File.ini".into()]
+            )
+            .is_err()
+        );
+        assert!(map_files(&["a/".into(), "a/tool.xex".into()], &["tool.xex".into()]).is_err());
+        let mixed = ["Content/NXE2GOD".into(), "apps/default.xex".into()];
+        let mapped = map_files(
+            &mixed,
+            &[
+                "xex/Default.xex".into(),
+                "live/NXE2GOD".into(),
+                "src.rar".into(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(mapped[0], ("live/NXE2GOD".into(), "Content/NXE2GOD".into()));
+    }
+
     #[test]
     fn files_are_mapped_onto_install_paths() {
         let f = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();

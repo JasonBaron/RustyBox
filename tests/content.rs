@@ -377,6 +377,12 @@ async fn the_database_is_fetched_searched_and_installed_on_the_console() {
             .all(|c| c["sha256"].as_str().is_some_and(|s| s.len() == 64))
     );
     assert_eq!(copies.len(), 3, "{copies:?}");
+    let (_, status) = call(&e.app, "GET", "/api/content/status", None).await;
+    let health = &status["health"];
+    assert_eq!(health["paths"], 4, "{status}");
+    assert_eq!(health["affected"], 0);
+    assert_eq!(health["warnings"], 0);
+    assert!(health["checks"].as_u64().unwrap() >= 4);
     assert!(
         copies[0]["relpath"]
             .as_str()

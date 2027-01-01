@@ -16,7 +16,7 @@ x-user: &user
 services:
   rustybox:
     <<: *common
-    image: "${RUSTYBOX_IMAGE:-local/rustybox:0.16.0-alpha.6}"
+    image: "${RUSTYBOX_IMAGE:-local/rustybox:0.16.0-alpha.7}"
     platform: linux/amd64
     pull_policy: "${RUSTYBOX_PULL_POLICY:-never}"
     init: true

@@ -24,4 +24,5 @@ docker run --rm \
     node tests/job_follower.mjs
     node tests/console_inventory.mjs
     node tests/first_run.mjs
+    node tests/content_health.mjs
   '

@@ -2,13 +2,13 @@
 
 # RustyBox for Xbox 360
 
-**0.16.0-alpha.6 · New Year test build · Linux AMD64 · Docker**
+**0.16.0-alpha.7 · Development build · Linux AMD64 · Docker**
 
 **Start with just an Xbox.** Connect to Aurora and scan the console without setting up a library. Add local folders, RomM or both whenever you want to send games. ROMarr is optional.
 
 Pick a game, see which discs are already on your Xbox, and review exactly where each file will go. RustyBox can unpack a ZAR or ZIP, build a Games on Demand (GOD) package in temporary storage, transfer it over FTP and read the files back to verify them.
 
-[Alpha 6 notes](docs/alpha-6.md) · [Deploy](#deploy-with-docker-compose) · [Portainer](docs/installation.md#portainer) · [RomM](docs/installation.md#romm-api) · [Roadmap](docs/roadmap.md) · [Feedback](#what-id-like-you-to-test) · [Security](SECURITY.md)
+[Alpha 7 notes](docs/alpha-7.md) · [Deploy](#deploy-with-docker-compose) · [Komodo](docs/installation.md#komodo) · [Portainer](docs/installation.md#portainer) · [RomM](docs/installation.md#romm-api) · [Roadmap](docs/roadmap.md) · [Feedback](#what-id-like-you-to-test) · [Security](SECURITY.md)
 
 ![Console showing installed games, missing discs and items needing review](Images/alpha-console.png)
 
@@ -24,11 +24,11 @@ I started out repasting my 360 and ended up trying to solve a very specific prob
 
 ## Deploy with Docker Compose
 
-Use the Alpha 6 source directory with Docker Engine and the Compose plugin on Linux AMD64. The first build needs internet access. If you have a saved image, [load it](docs/installation.md#load-a-saved-image) and skip the build. For an existing stack follow [upgrade and rollback](docs/installation.md#upgrade-and-rollback).
+Use the Alpha 7 source directory with Docker Engine and the Compose plugin on Linux AMD64. The first build needs internet access. If you have a saved image, [load it](docs/installation.md#load-a-saved-image) and skip the build. For an existing stack follow [upgrade and rollback](docs/installation.md#upgrade-and-rollback).
 
 ```bash
 set -eu
-image=local/rustybox:0.16.0-alpha.6
+image=local/rustybox:0.16.0-alpha.7
 revision=$(cat REVISION 2>/dev/null || git rev-parse HEAD 2>/dev/null || echo local)
 docker build --platform linux/amd64 --build-arg "RUSTYBOX_REVISION=$revision" -t "$image" .
 docker compose config --quiet
