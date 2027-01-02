@@ -281,7 +281,7 @@ fn add_chosen(
             },
             true,
         )
-        .map_err(&undo)?;
+        .map_err(undo)?;
     }
     // Wait for qBittorrent to list the files. A big torrent takes a while to appear at all, and
     // until it does the answer is "not found": that just means wait.
@@ -381,7 +381,7 @@ fn add_chosen(
         }
         Ok(())
     })();
-    set.map_err(&undo)?;
+    set.map_err(undo)?;
     let size: u64 = wanted.iter().map(|i| t.files[*i].size).sum();
     let title = if wanted.len() == 1 {
         let f = &t.files[wanted[0]].path;

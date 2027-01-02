@@ -870,82 +870,6 @@ pub(crate) fn games_with_catalog(
     Ok(out)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::db::Db;
-
-    #[allow(clippy::too_many_arguments)]
-    fn item(
-        c: &Connection,
-        lib: i64,
-        path: i64,
-        rel: &str,
-        kind: &str,
-        title: Option<&str>,
-        name: Option<&str>,
-        disc: Option<i64>,
-    ) {
-        c.execute(
-            "INSERT INTO items(library_id, path_id, relpath, name, kind, size, mtime, title_id, game_name, disc, available) VALUES (?1, ?2, ?3, ?3, ?4, 100, 0, ?5, ?6, ?7, 1)",
-            params![lib, path, rel, kind, title, name, disc],
-        )
-        .unwrap();
-    }
-
-    #[test]
-    fn games_group_copies_across_libraries_and_flag_duplicates() {
-        let db = Db::open_memory().unwrap();
-        db.with(|c| {
-            c.execute("INSERT INTO libraries(id,name,kind,created) VALUES (1,'ISOs','iso',0),(2,'GOD','god',0)", [])?;
-            c.execute("INSERT INTO library_paths(id,library_id,path,label) VALUES (1,1,'/a','Disk A'),(2,1,'/b','Disk B'),(3,2,'/c','GOD disk')", [])?;
-            // Halo: the same ISO on two disks (a duplicate), plus a GOD copy.
-            item(c, 1, 1, "Halo.iso", "iso", Some("4D5307E6"), Some("Halo 3"), Some(1));
-            item(c, 1, 2, "Halo copy.iso", "iso", Some("4D5307E6"), Some("Halo 3"), Some(1));
-            item(c, 2, 3, "Halo 3/4D5307E6", "god", Some("4D5307E6"), Some("Halo 3"), Some(1));
-            // Two discs of one game are not duplicates.
-            item(c, 1, 1, "Lost 1.iso", "iso", Some("41560001"), Some("Lost Odyssey"), Some(1));
-            item(c, 1, 1, "Lost 2.iso", "iso", Some("41560001"), Some("Lost Odyssey"), Some(2));
-            // The same GOD in a library and on the Xbox's drive (another library) is not a duplicate.
-            c.execute("INSERT INTO libraries(id,name,kind,created) VALUES (3,'Xbox drive','god',0)", [])?;
-            c.execute("INSERT INTO library_paths(id,library_id,path,label) VALUES (4,3,'/d','my-pc')", [])?;
-            item(c, 2, 3, "Fable/4D5307F1", "god", Some("4D5307F1"), Some("Fable II"), Some(1));
-            item(c, 3, 4, "Fable II/4D5307F1", "god", Some("4D5307F1"), Some("Fable II"), Some(1));
-            // Several indie games share one title ID but have their own media IDs.
-            for (rel, media) in [("A/584E07D2", "00000001"), ("B/584E07D2", "00000002")] {
-                item(c, 2, 3, rel, "god", Some("584E07D2"), Some("Indie Games"), Some(1));
-                c.execute("UPDATE items SET media_id = ?1 WHERE relpath = ?2", params![media, rel])?;
-            }
-            // ...or none at all, told apart by folder name.
-            item(c, 2, 3, "C/584E07D2", "god", Some("584E07D2"), Some("Indie Games"), Some(1));
-            item(c, 2, 3, "D/584E07D2", "god", Some("584E07D2"), Some("Indie Games"), Some(1));
-            // Unknown name, and an item with no title ID at all (must not appear).
-            item(c, 2, 3, "Mystery/AAAAAAAA", "god", Some("AAAAAAAA"), None, None);
-            item(c, 1, 1, "Broken.iso", "iso", None, None, None);
-            // Add-on content (DLC) isn't a game and stays out of the list.
-            item(c, 2, 3, "Halo DLC/4D5307E6", "god", Some("4D5307E6"), Some("Halo 3"), Some(1));
-            c.execute("UPDATE items SET content_type = '00000002' WHERE relpath = 'Halo DLC/4D5307E6'", [])?;
-            let g = games(c, "")?;
-            let by = |t: &str| g.iter().find(|g| g.title_id == t).unwrap();
-            assert_eq!(g.len(), 5);
-            assert!(!by("4D5307F1").duplicate, "library plus drive");
-            assert!(!by("584E07D2").duplicate, "different media IDs");
-            let halo = by("4D5307E6");
-            assert!(halo.duplicate && halo.has_iso && halo.has_god);
-            assert_eq!(halo.copies.len(), 3);
-            assert_eq!(halo.bytes, 300);
-            assert!(!by("41560001").duplicate);
-            assert!(by("AAAAAAAA").name.is_none());
-            // Search by name, title ID or file name.
-            assert_eq!(games(c, "odyssey")?.len(), 1);
-            assert_eq!(games(c, "aaaaaaaa")?.len(), 1);
-            assert_eq!(games(c, "Halo copy")?.len(), 1);
-            Ok(())
-        })
-        .unwrap();
-    }
-}
-
 // ── Comparing two libraries ──────────────────────────────────────────────────
 
 /// One game's copies on each side of a comparison.
@@ -1094,4 +1018,80 @@ pub fn compare(conn: &Connection, a: i64, b: i64) -> Result<Comparison, Error> {
 pub(crate) fn disc_image_name(name: &str) -> bool {
     name.rsplit_once('.')
         .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("iso") || ext.eq_ignore_ascii_case("xiso"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::Db;
+
+    #[allow(clippy::too_many_arguments)]
+    fn item(
+        c: &Connection,
+        lib: i64,
+        path: i64,
+        rel: &str,
+        kind: &str,
+        title: Option<&str>,
+        name: Option<&str>,
+        disc: Option<i64>,
+    ) {
+        c.execute(
+            "INSERT INTO items(library_id, path_id, relpath, name, kind, size, mtime, title_id, game_name, disc, available) VALUES (?1, ?2, ?3, ?3, ?4, 100, 0, ?5, ?6, ?7, 1)",
+            params![lib, path, rel, kind, title, name, disc],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn games_group_copies_across_libraries_and_flag_duplicates() {
+        let db = Db::open_memory().unwrap();
+        db.with(|c| {
+            c.execute("INSERT INTO libraries(id,name,kind,created) VALUES (1,'ISOs','iso',0),(2,'GOD','god',0)", [])?;
+            c.execute("INSERT INTO library_paths(id,library_id,path,label) VALUES (1,1,'/a','Disk A'),(2,1,'/b','Disk B'),(3,2,'/c','GOD disk')", [])?;
+            // Halo: the same ISO on two disks (a duplicate), plus a GOD copy.
+            item(c, 1, 1, "Halo.iso", "iso", Some("4D5307E6"), Some("Halo 3"), Some(1));
+            item(c, 1, 2, "Halo copy.iso", "iso", Some("4D5307E6"), Some("Halo 3"), Some(1));
+            item(c, 2, 3, "Halo 3/4D5307E6", "god", Some("4D5307E6"), Some("Halo 3"), Some(1));
+            // Two discs of one game are not duplicates.
+            item(c, 1, 1, "Lost 1.iso", "iso", Some("41560001"), Some("Lost Odyssey"), Some(1));
+            item(c, 1, 1, "Lost 2.iso", "iso", Some("41560001"), Some("Lost Odyssey"), Some(2));
+            // The same GOD in a library and on the Xbox's drive (another library) is not a duplicate.
+            c.execute("INSERT INTO libraries(id,name,kind,created) VALUES (3,'Xbox drive','god',0)", [])?;
+            c.execute("INSERT INTO library_paths(id,library_id,path,label) VALUES (4,3,'/d','my-pc')", [])?;
+            item(c, 2, 3, "Fable/4D5307F1", "god", Some("4D5307F1"), Some("Fable II"), Some(1));
+            item(c, 3, 4, "Fable II/4D5307F1", "god", Some("4D5307F1"), Some("Fable II"), Some(1));
+            // Several indie games share one title ID but have their own media IDs.
+            for (rel, media) in [("A/584E07D2", "00000001"), ("B/584E07D2", "00000002")] {
+                item(c, 2, 3, rel, "god", Some("584E07D2"), Some("Indie Games"), Some(1));
+                c.execute("UPDATE items SET media_id = ?1 WHERE relpath = ?2", params![media, rel])?;
+            }
+            // ...or none at all, told apart by folder name.
+            item(c, 2, 3, "C/584E07D2", "god", Some("584E07D2"), Some("Indie Games"), Some(1));
+            item(c, 2, 3, "D/584E07D2", "god", Some("584E07D2"), Some("Indie Games"), Some(1));
+            // Unknown name, and an item with no title ID at all (must not appear).
+            item(c, 2, 3, "Mystery/AAAAAAAA", "god", Some("AAAAAAAA"), None, None);
+            item(c, 1, 1, "Broken.iso", "iso", None, None, None);
+            // Add-on content (DLC) isn't a game and stays out of the list.
+            item(c, 2, 3, "Halo DLC/4D5307E6", "god", Some("4D5307E6"), Some("Halo 3"), Some(1));
+            c.execute("UPDATE items SET content_type = '00000002' WHERE relpath = 'Halo DLC/4D5307E6'", [])?;
+            let g = games(c, "")?;
+            let by = |t: &str| g.iter().find(|g| g.title_id == t).unwrap();
+            assert_eq!(g.len(), 5);
+            assert!(!by("4D5307F1").duplicate, "library plus drive");
+            assert!(!by("584E07D2").duplicate, "different media IDs");
+            let halo = by("4D5307E6");
+            assert!(halo.duplicate && halo.has_iso && halo.has_god);
+            assert_eq!(halo.copies.len(), 3);
+            assert_eq!(halo.bytes, 300);
+            assert!(!by("41560001").duplicate);
+            assert!(by("AAAAAAAA").name.is_none());
+            // Search by name, title ID or file name.
+            assert_eq!(games(c, "odyssey")?.len(), 1);
+            assert_eq!(games(c, "aaaaaaaa")?.len(), 1);
+            assert_eq!(games(c, "Halo copy")?.len(), 1);
+            Ok(())
+        })
+        .unwrap();
+    }
 }
