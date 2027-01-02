@@ -2,7 +2,7 @@
 
 # RustyBox for Xbox 360
 
-**0.16.0-alpha.7 · Development build · Linux AMD64 · Docker**
+**0.16.0-alpha.7 · Community prerelease · Linux AMD64 · Docker**
 
 **Start with just an Xbox.** Connect to Aurora and scan the console without setting up a library. Add local folders, RomM or both whenever you want to send games. ROMarr is optional.
 
@@ -24,6 +24,18 @@ I started out repasting my 360 and ended up trying to solve a very specific prob
 
 ## Deploy with Docker Compose
 
+For a fresh installation, run these commands in an empty directory on a Linux AMD64 Docker host. [Download Alpha 7](https://github.com/JasonBaron/RustyBox/releases/tag/v0.16.0-alpha.7) for the offline image and checksums.
+
+```bash
+curl -fL https://github.com/JasonBaron/RustyBox/releases/download/v0.16.0-alpha.7/compose.ghcr.yaml -o compose.yaml
+docker compose up -d --wait
+```
+
+The downloaded file uses `ghcr.io/jasonbaron/rustybox:latest`. To pin Alpha 7, set `RUSTYBOX_IMAGE=ghcr.io/jasonbaron/rustybox:v0.16.0-alpha.7` in your `.env`. Use `ghcr.io/jasonbaron/rustybox:nightly` for testing. Both rolling tags started on Alpha 7. Existing users should [back up their config and keep their mounts](docs/installation.md#upgrade-and-rollback).
+
+<details>
+<summary>Build locally or use the offline image</summary>
+
 Use the Alpha 7 source directory with Docker Engine and the Compose plugin on Linux AMD64. The first build needs internet access. If you have a saved image, [load it](docs/installation.md#load-a-saved-image) and skip the build. For an existing stack follow [upgrade and rollback](docs/installation.md#upgrade-and-rollback).
 
 ```bash
@@ -37,6 +49,8 @@ docker compose exec -T rustybox rustybox healthcheck
 docker compose exec -T rustybox rustybox --version
 ```
 
+</details>
+
 1. Open [RustyBox](http://127.0.0.1:8088) on the host. For a remote server, use `ssh -N -L 8088:127.0.0.1:8088 user@docker-host`. Set a login under **Settings → Security** before sharing access. Keep the UI and console FTP private.
 2. Open the Dashboard setup guide. Choose **Xbox only** to skip library setup. To add games, use [RomM API access](docs/installation.md#romm-api) with a read token or [mount a local library read-only](docs/installation.md#local-libraries). RomM needs no shared drive. Allow temporary space for the download, extracted image and GOD output.
 3. Enable FTP in Aurora. Add the Xbox under **Console**, run a read-only scan, and check the console address, title, disc and destination before sending anything. Leave replacement and repair off for a first test.
@@ -46,7 +60,7 @@ The standalone service keeps settings in `./config`. Keep that folder outside di
 <details>
 <summary>Try the demo without an Xbox</summary>
 
-After building the image, run this instead of starting the persistent service. Open [the demo](http://127.0.0.1:18088) and try Games, Console and Jobs. The demo has a separate project and disposable storage. Use only simulated data.
+From the source directory, build or load the local image and run this instead of starting the persistent service. Open [the demo](http://127.0.0.1:18088) and try Games, Console and Jobs. The demo has a separate project and disposable storage. Use only simulated data.
 
 ```bash
 docker compose -p rustybox-demo -f compose.demo.yaml up -d --wait
