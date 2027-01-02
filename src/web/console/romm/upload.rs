@@ -2,7 +2,7 @@
 use super::*;
 use std::path::Path;
 
-const CHUNK: usize = 4 * 1024 * 1024;
+const MAX_CHUNK: usize = 4 * 1024 * 1024;
 
 pub(in crate::web::console) fn target(
     st: &AppState,
@@ -61,7 +61,12 @@ pub(in crate::web::console) fn store(
     };
     let mut file = std::fs::File::open(iso)?;
     let size = file.metadata()?.len();
-    let chunks = size.div_ceil(CHUNK as u64);
+    if size == 0 {
+        return Err(Error::validation("Cannot upload an empty ISO"));
+    }
+    // RomM calculates each non-final chunk from the declared size and count.
+    let chunks = size.div_ceil(MAX_CHUNK as u64);
+    let chunk_size = size.div_ceil(chunks);
     ctl.check()?;
     let start = response(
         request("POST", "start")
@@ -77,11 +82,11 @@ pub(in crate::web::console) fn store(
         .filter(|s| s.len() == 36 && s.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))
         .ok_or_else(|| Error::backend("Unexpected RomM upload ID"))?;
     let result = (|| {
-        let mut buf = vec![0u8; CHUNK];
+        let mut buf = vec![0u8; chunk_size as usize];
         let mut left = size;
         for idx in 0..chunks {
             ctl.check()?;
-            let n = left.min(CHUNK as u64) as usize;
+            let n = left.min(chunk_size) as usize;
             file.read_exact(&mut buf[..n])?;
             let r = response(
                 request("PUT", id)
@@ -127,7 +132,7 @@ mod tests {
                 root: PathBuf::new(),
             };
             let server = std::thread::spawn(move || {
-                for step in 0..3 {
+                for step in 0..4 {
                     let (mut socket, _) = listener.accept().unwrap();
                     let mut reader = BufReader::new(&socket);
                     let mut headers = String::new();
@@ -153,14 +158,20 @@ mod tests {
                             );
                             ("200 OK", json!({"upload_id":id}))
                         }
-                        1 => {
+                        1 | 2 => {
                             assert!(headers.starts_with(&format!("put /api/roms/upload/{id} ")));
-                            assert!(headers.contains("x-chunk-index: 0"));
-                            assert_eq!(body, b"test data");
-                            if fail {
+                            assert!(headers.contains(&format!("x-chunk-index: {}", step - 1)));
+                            let expected = if step == 1 {
+                                MAX_CHUNK / 2 + 1
+                            } else {
+                                MAX_CHUNK / 2
+                            };
+                            assert_eq!(body.len(), expected);
+                            assert!(body.iter().all(|&v| v == 42));
+                            if fail && step == 2 {
                                 ("403 Forbidden", json!({}))
                             } else {
-                                ("200 OK", json!({"received":1,"total":1}))
+                                ("200 OK", json!({"received":step,"total":2}))
                             }
                         }
                         _ => {
@@ -177,7 +188,7 @@ mod tests {
             });
             let stage = console::pipeline::Scratch::new(&std::env::temp_dir()).unwrap();
             let iso = stage.0.join("test.iso");
-            std::fs::write(&iso, b"test data").unwrap();
+            std::fs::write(&iso, vec![42; MAX_CHUNK + 1]).unwrap();
             let ctl = Ctl {
                 cancelled: &|| false,
                 progress: &|_, _| {},
