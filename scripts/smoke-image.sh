@@ -17,9 +17,12 @@ cleanup() {
 }
 trap cleanup EXIT
 start() {
-  container=$(docker run -d --network none --read-only --tmpfs /config --tmpfs /tmp \
+  container=$(docker run -d --network none --read-only --tmpfs /config:uid=1000,gid=1000,mode=0700 --tmpfs /tmp \
     -e RUSTYBOX_TLS_BIND=off -e RUSTYBOX_MOCK=true "$@" "$image")
-  docker exec "$container" sh -ec 'test "$(id -u)" = 1000 && test -w /config && test -w /tmp'
+  docker exec "$container" sh -ec 'test "$(id -u)" = 1000 && test -w /config && test -w /tmp' || {
+    docker logs "$container" >&2
+    return 1
+  }
   for attempt in {1..30}; do
     if docker exec "$container" rustybox healthcheck >/dev/null 2>&1; then return; fi
     sleep 1

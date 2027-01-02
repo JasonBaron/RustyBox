@@ -65,7 +65,7 @@ env = service["environment"]
 mounts = {v["target"]:v for v in service.get("volumes", [])}
 if mode == "demo":
     assert env["RUSTYBOX_MOCK"] == "true" and service["read_only"]
-    assert not mounts and set(service["tmpfs"]) == {"/config", "/tmp"}
+    assert not mounts and set(service["tmpfs"]) == {"/config:uid=1000,gid=1000,mode=0700", "/tmp"}
 else:
     assert service["user"] == "1000:1000"
     assert "/config" in mounts and "RUSTYBOX_MOCK" not in env

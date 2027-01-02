@@ -7,7 +7,7 @@ services:
     init: true
     read_only: true
     tmpfs:
-      - /config
+      - /config:uid=1000,gid=1000,mode=0700
       - /tmp
     environment:
       RUSTYBOX_MOCK: "true"
