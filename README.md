@@ -104,7 +104,8 @@ Use **Settings → Sidebar shortcuts** to show Torrents and choose which optiona
 | Send or repair games | [Console](docs/console-workflow.md) lists disc and source alternatives. GOD copies directly. Supported images and archives convert in temporary storage. Review free space and choose optional Aurora cover transfer. |
 | Recover a transfer | Inspect [Jobs and verification](docs/transfer-reliability.md). Check the destination and retry unfinished work. A folder on the Xbox alone does not establish a checksum match. |
 | Manage trainers and mods | [Content](docs/content-and-updates.md) checks local downloads and scans an online Xbox. Review validation failures, installed paths and available updates. Deleting a writable local copy requires confirmation. |
-| Add emulators or customize Aurora | [Homebrew](docs/content-and-updates.md#emulators-and-romm) supports reviewed app uploads, cartridge transfers from RomM, skins, Series360 and AnyLink360 Manager. Dashboard activation and plugin setup stay manual. |
+| Add emulators or customize Aurora | [Homebrew](docs/content-and-updates.md#emulators-and-romm) supports reviewed app uploads, cartridge transfers from RomM, skins, Omni360, Series360 and AnyLink360 Manager. Dashboard activation and plugin setup stay manual. |
+| Label installed applications | [Application artwork](docs/application-artwork.md) includes 48 offline covers, custom images and verified updates for Aurora and Omni360. |
 
 Other tools include [image conversion](docs/conversion.md), [drive management](docs/drives-and-import.md), [title updates](docs/content-and-updates.md#title-updates), [Wanted](docs/wanted.md), [torrents](docs/torrents.md) and [USB tools](docs/usb-and-extras.md). The default stack has no host device access.
 

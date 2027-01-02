@@ -140,9 +140,9 @@ pub(super) fn unpack(root: &Path, item: &Item, bytes: &[u8]) -> Result<Files, Er
         }
         return Ok(BTreeMap::from([(item.folder.clone(), bytes.to_vec())]));
     }
-    if item.manager() {
+    if item.manager() || item.omni() {
         if !bytes.starts_with(b"XEX2") || bytes.len() < 24 {
-            return Err(Error::validation("Invalid Manager header"));
+            return Err(Error::validation("Invalid application XEX header"));
         }
         return Ok(BTreeMap::from([(
             item.filename().to_owned(),

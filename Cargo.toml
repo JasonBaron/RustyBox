@@ -28,7 +28,7 @@ futures-util = "0.3"
 rust-embed = "8"
 argon2 = { version = "0.5", features = ["std"] }
 libc = "0.2"
-rusqlite = { version = "0.40.2", features = ["bundled"] }
+rusqlite = { version = "0.40.2", features = ["bundled", "serialize"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["fs"] }
 iso2god = { git = "https://github.com/iliazeus/iso2god-rs", tag = "v1.8.1", version = "1.8.0" }

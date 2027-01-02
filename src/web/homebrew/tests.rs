@@ -387,3 +387,81 @@ fn manager_setup_is_staged_until_installed() {
     );
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn omni360_installs_once_without_changing_boot_or_existing_builds() {
+    let dir = std::env::temp_dir().join(format!("omni-install-{}", std::process::id()));
+    let root = dir.join("Hdd1");
+    fs::create_dir_all(root.join("Apps")).unwrap();
+    fs::write(root.join("launch.ini"), b"Aurora").unwrap();
+    let server = fake::start(&dir, "xbox", "xbox").unwrap();
+    let c = Console {
+        host: "127.0.0.1".into(),
+        port: server.addr.port(),
+        ..Default::default()
+    };
+    let mut ftp = c.connect().unwrap();
+    let mut cat = Catalog::default();
+    catalog::extras(&mut cat);
+    let app = cat.items.iter().find(|i| i.omni()).unwrap();
+    assert_eq!(app.filename(), "Omni360.xex");
+    let cache = dir.join(format!("{}.xex", app.digest));
+    fs::write(&cache, b"XEX2 invalid cached data").unwrap();
+    assert!(catalog::package(&dir, app, false).is_err());
+    assert!(package::unpack(&dir, app, b"invalid").is_err());
+    let demo = b"XEX2 synthetic dashboard fixture";
+    let files = package::unpack(&dir, app, demo).unwrap();
+    assert_eq!(files.len(), 1);
+    let job = job();
+    let review =
+        |ftp: &mut Ftp| install::plan(ftp, &c, app, &files, app.source.clone(), sha(demo), &job);
+    let plan = review(&mut ftp).unwrap();
+    assert_eq!(plan.destination, "/Hdd1/Apps/Omni360");
+    assert_eq!(plan.upload, demo.len() as u64);
+    install::apply(&mut ftp, &plan, &files, &job, || Ok(())).unwrap();
+    let path = root.join("Apps/Omni360/Omni360.xex");
+    assert_eq!(fs::read(&path).unwrap(), demo);
+    assert_eq!(review(&mut ftp).unwrap().upload, 0);
+    fs::write(&path, b"another build").unwrap();
+    assert!(review(&mut ftp).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"another build");
+    assert_eq!(fs::read(root.join("launch.ini")).unwrap(), b"Aurora");
+    ftp.quit();
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn local_ports_match_omni_downloads_and_scan() {
+    let dir = std::env::temp_dir().join(format!("ports-{}", std::process::id()));
+    let imports = dir.join("import/Ports");
+    fs::create_dir_all(&imports).unwrap();
+    for name in ["Example.zip", "Other.7z", "Ignore.xex"] {
+        fs::write(imports.join(name), b"fixture").unwrap();
+    }
+    let mut cat = Catalog::default();
+    catalog::imports(&dir, &mut cat).unwrap();
+    assert_eq!(cat.items.len(), 2);
+    let port = &cat.items[0];
+    assert_eq!(port.category, "Ports");
+    assert!(catalog::accepts_zip(&port.category));
+    let target = port.target(&Console::default()).unwrap();
+    assert_eq!(target, "/Hdd1/Ports/Example");
+    let installed = dir.join("Hdd1/Ports/Example");
+    fs::create_dir_all(&installed).unwrap();
+    fs::write(installed.join("default.xex"), b"fixture").unwrap();
+    let server = fake::start(&dir, "xbox", "xbox").unwrap();
+    let c = Console {
+        host: "127.0.0.1".into(),
+        port: server.addr.port(),
+        ..Default::default()
+    };
+    let mut ftp = c.connect().unwrap();
+    assert!(
+        scan(&mut ftp, &c, &job())
+            .unwrap()
+            .paths
+            .contains_key(&target)
+    );
+    ftp.quit();
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -205,6 +205,11 @@ pub fn plan(
             {
                 "Keep formatting"
             }
+            Some(_) if item.omni() => {
+                return Err(Error::conflict(
+                    "A different Omni360 build is installed. Use its own updater to keep your installation.",
+                ));
+            }
             Some(_) if config(rel) => "Preserve",
             Some(_) => {
                 replacements += 1;

@@ -10,7 +10,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 
-mod artwork;
+pub(super) mod artwork;
 mod recovery;
 pub(super) mod romm;
 mod verify;

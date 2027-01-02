@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::Path, sync::Arc};
 
+mod artwork;
 mod catalog;
 pub(super) use catalog::{aurora, newer};
 mod install;
@@ -30,6 +31,11 @@ const LIMIT: usize = 128 * 1024 * 1024;
 
 pub fn routes() -> Router<Arc<AppState>> {
     Router::new()
+        .route(
+            "/api/homebrew/artwork",
+            axum::routing::post(artwork::start)
+                .layer(axum::extract::DefaultBodyLimit::max(artwork::MAX_IMAGE)),
+        )
         .route("/api/homebrew/romm", get(roms::browse))
         .route("/api/homebrew", get(list).post(start))
         .route(
@@ -128,6 +134,7 @@ fn scan(ftp: &mut Ftp, c: &Console, job: &Job) -> Result<Inventory, Error> {
         "Apps",
         "Homebrew",
         "Emulators",
+        "Ports",
         "Mods",
         "Dashboards",
         "Tools",
@@ -366,13 +373,13 @@ fn listing(root: &Path, console: Option<&Console>) -> Result<Value, Error> {
                 "id":i.id, "category":i.category, "source":i.source,
                 "title":i.title, "version":i.version,"description":i.description,
                 "problem":problem, "filename":if i.unity(){""}else{i.filename()},
-                "url":if (i.manager() && i.source!="Local package") || i.bundled_series() || i.url.starts_with("https://consolemods.org/wiki/images/"){i.url.as_str()}else{""},
+                "url":if (i.manager() && i.source!="Local package") || i.bundled_series() || i.omni() || i.url.starts_with("https://consolemods.org/wiki/images/"){i.url.as_str()}else{""},
                 "local":local, "target":dest, "state":state, "receipt":receipt,
                 "evidence":found.map(|(_,v)|v), "shared":shared
             }));
     }
     Ok(
-        json!({"emulators":emulators,"items":rows,"notices":cat.notices,"refreshed":cat.refreshed,"scanned":inv.scanned,"other":other}),
+        json!({"applications":artwork::applications(&inv),"emulators":emulators,"items":rows,"notices":cat.notices,"refreshed":cat.refreshed,"scanned":inv.scanned,"other":other}),
     )
 }
 #[derive(Deserialize)]
@@ -619,7 +626,7 @@ async fn upload(
                 && lower == "anylink360_manager.xex"
                 && bytes.starts_with(b"XEX2")
                 && bytes.len() >= 24;
-            let zip = matches!(category, "Emulators" | "Apps" | "Dashboards" | "Homebrew")
+            let zip = catalog::accepts_zip(category)
                 && lower.ends_with(".zip")
                 && bytes.starts_with(b"PK\x03\x04");
             if !(manager
@@ -650,6 +657,7 @@ async fn upload(
                         | "Dashboards"
                         | "Emulators"
                         | "Homebrew"
+                        | "Ports"
                         | "Plugins"
                         | "Utility"
                         | "Mods"

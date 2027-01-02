@@ -14,17 +14,25 @@ pub(super) enum Mode {
 const HEADER: usize = 2048;
 const SIZE: usize = HEADER + 1024 * 640;
 
-fn encode(data: &[u8]) -> Result<Vec<u8>, Error> {
-    use image::{ImageReader, Rgba, RgbaImage, imageops};
+pub(in crate::web) fn decode(data: &[u8]) -> Result<image::DynamicImage, Error> {
+    use image::ImageReader;
     let mut reader = ImageReader::new(std::io::Cursor::new(data)).with_guessed_format()?;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(4096);
     limits.max_image_height = Some(4096);
     limits.max_alloc = Some(96 * 1024 * 1024);
     reader.limits(limits);
-    let img = reader
+    reader
         .decode()
-        .map_err(|_| Error::validation("Invalid or oversized cover"))?;
+        .map_err(|_| Error::validation("Invalid or oversized cover"))
+}
+
+fn encode(data: &[u8]) -> Result<Vec<u8>, Error> {
+    Ok(encode_image(&decode(data)?))
+}
+
+pub(in crate::web) fn encode_image(img: &image::DynamicImage) -> Vec<u8> {
+    use image::{Rgba, RgbaImage, imageops};
     let mut canvas = RgbaImage::from_pixel(1024, 640, Rgba([20, 22, 26, 255]));
     // Keep the front on the right. Preserve both faces of an existing full wrap.
     let width = if img.width() * 10 >= img.height() * 14 {
@@ -69,7 +77,7 @@ fn encode(data: &[u8]) -> Result<Vec<u8>, Error> {
     for pair in out[HEADER..].chunks_exact_mut(2) {
         pair.swap(0, 1);
     }
-    Ok(out)
+    out
 }
 
 // None means every matching record already has a cover and no write is needed.

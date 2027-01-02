@@ -50,6 +50,7 @@ impl Item {
             "Apps" | "Dashboards" => "/Hdd1/Apps".into(),
             "Homebrew" => "/Hdd1/Homebrew".into(),
             "Emulators" => "/Hdd1/Emulators".into(),
+            "Ports" => "/Hdd1/Ports".into(),
             "Skins" => {
                 if self.folder.eq_ignore_ascii_case("Default.xzp")
                     || !self.folder.to_ascii_lowercase().ends_with(".xzp")
@@ -119,12 +120,12 @@ fn download(url: &str, limit: usize) -> Result<Vec<u8>, Error> {
             ureq::Error::Status(code, _) => Error::backend(format!("HTTP {code}")),
             _ => Error::backend("Repository connection failed"),
         })?;
-    // Only the fixed GitHub Manager release may use its signed asset redirect.
-    if url == MANAGER_URL && r.status() == 302 {
+    // Only the pinned GitHub releases may redirect to the asset host.
+    if matches!(url, MANAGER_URL | OMNI_URL) && r.status() == 302 {
         let location = r
             .header("Location")
             .filter(|v| v.starts_with("https://release-assets.githubusercontent.com/"))
-            .ok_or_else(|| Error::backend("Unexpected AnyLink360 release redirect"))?;
+            .ok_or_else(|| Error::backend("Unexpected GitHub release redirect"))?;
         return download(location, limit);
     }
     if r.status() != 200
@@ -414,6 +415,10 @@ const SKINS: &[&str] = &[
 ];
 const SKIN_SOURCE: &str = "theodor-ubp · Aurora skins";
 
+const OMNI_URL: &str =
+    "https://github.com/JustGillin/omni360/releases/download/v0.50.0-beta/Omni360.xex";
+const OMNI_HASH: &str = "3833c30608fd49d14f254b395d3815bde601bcfc9b47bb7c66da18f4ca84be5f";
+const OMNI_SIZE: usize = 24_993_792;
 const MANAGER_URL: &str =
     "https://github.com/Tupapa2712/AnyLink360/releases/download/v6.1.0/AnyLink360_Manager.xex";
 const MANAGER_HASH: &str = "e2e3f8472eb631083d864a5c1b35edc97cedbf3d14b2b3259d54e2f901c82ffd";
@@ -445,6 +450,9 @@ impl Item {
                 .eq_ignore_ascii_case("AnyLink360_Manager.xex")
             && (self.source == "Local package" || self.url == MANAGER_URL)
     }
+    pub(super) fn omni(&self) -> bool {
+        self.category == "Dashboards" && self.folder == "Omni360" && self.url == OMNI_URL
+    }
     pub(super) fn series(&self) -> bool {
         self.category == "Dashboards" && self.folder.eq_ignore_ascii_case("Series360")
     }
@@ -453,6 +461,20 @@ impl Item {
     }
 }
 pub(super) fn extras(cat: &mut Catalog) {
+    cat.items.push(Item {
+        id: sha(b"dashboard/Omni360"),
+        source: "JustGillin · GitHub".into(),
+        category: "Dashboards".into(),
+        title: "Omni360".into(),
+        folder: "Omni360".into(),
+        url: OMNI_URL.into(),
+        description: "Install the dashboard alongside Aurora. Launch Hdd1:/Apps/Omni360/Omni360.xex in File Manager. Existing builds and boot settings are preserved.".into(),
+        prefix: String::new(),
+        blocked: String::new(),
+        version: "0.50.0-beta".into(),
+        digest: OMNI_HASH.into(),
+        main_hash: String::new(),
+    });
     cat.items.push(Item {
         id:sha(b"apps/AnyLink360_Manager"),
         source:"Tupapa2712 · GitHub".into(),
@@ -492,20 +514,32 @@ pub(super) fn extras(cat: &mut Catalog) {
 }
 
 pub(super) fn package(root: &Path, item: &Item, fetch: bool) -> Result<(Vec<u8>, String), Error> {
-    if item.manager() && item.url == MANAGER_URL {
-        let file = root.join(format!("{MANAGER_HASH}.xex"));
+    let pinned = if item.omni() {
+        Some((OMNI_URL, OMNI_HASH, OMNI_SIZE, "Omni360"))
+    } else if item.manager() && item.url == MANAGER_URL {
+        Some((
+            MANAGER_URL,
+            MANAGER_HASH,
+            MANAGER_SIZE,
+            "AnyLink360 Manager",
+        ))
+    } else {
+        None
+    };
+    if let Some((url, hash, size, title)) = pinned {
+        let file = root.join(format!("{hash}.xex"));
         if fetch && !file.exists() {
-            let bytes = download(MANAGER_URL, MANAGER_SIZE)?;
-            if sha(&bytes) != MANAGER_HASH {
-                return Err(Error::conflict(
-                    "AnyLink360 Manager release checksum mismatch",
-                ));
+            let bytes = download(url, size)?;
+            if bytes.len() != size || sha(&bytes) != hash {
+                return Err(Error::conflict(format!(
+                    "{title} release checksum mismatch"
+                )));
             }
             fsops::write_private(&file, &bytes)?;
         }
-        let bytes = local_bytes(&file, MANAGER_SIZE)?;
-        if sha(&bytes) != MANAGER_HASH {
-            return Err(Error::conflict("Cached AnyLink360 Manager changed"));
+        let bytes = local_bytes(&file, size)?;
+        if bytes.len() != size || sha(&bytes) != hash {
+            return Err(Error::conflict(format!("Cached {title} changed")));
         }
         return Ok((bytes, item.source.clone()));
     }
@@ -584,6 +618,13 @@ pub(super) fn package(root: &Path, item: &Item, fetch: bool) -> Result<(Vec<u8>,
     Ok((local_bytes(&path, LIMIT)?, "ConsoleMods cache".into()))
 }
 
+pub(super) fn accepts_zip(category: &str) -> bool {
+    matches!(
+        category,
+        "Emulators" | "Apps" | "Dashboards" | "Homebrew" | "Ports"
+    )
+}
+
 pub(super) fn imports(root: &Path, cat: &mut Catalog) -> Result<(), Error> {
     cat.items.retain(|item| item.source != "Local package");
     for category in [
@@ -591,6 +632,7 @@ pub(super) fn imports(root: &Path, cat: &mut Catalog) -> Result<(), Error> {
         "Dashboards",
         "Skins",
         "Emulators",
+        "Ports",
         "Homebrew",
         "Mods",
         "Plugins",
@@ -610,9 +652,7 @@ pub(super) fn imports(root: &Path, cat: &mut Catalog) -> Result<(), Error> {
                 ".xzp"
             } else if category == "Apps" && lower == "anylink360_manager.xex" {
                 ".xex"
-            } else if matches!(category, "Emulators" | "Apps" | "Dashboards" | "Homebrew")
-                && lower.ends_with(".zip")
-            {
+            } else if accepts_zip(category) && lower.ends_with(".zip") {
                 ".zip"
             } else {
                 ".7z"

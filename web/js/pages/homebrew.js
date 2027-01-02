@@ -1,3 +1,4 @@
+import {applicationArt} from "../app-artwork.js";
 import {api, el, esc, fmtBytes, fmtTime, toast} from "../util.js";
 
 export const title = "Homebrew";
@@ -22,12 +23,13 @@ export async function render(root, ctx) {
         <button class="btn" id="hb-import">Import file…</button>
       </div>
       <div class="row" style="margin-top:12px">
+        <button class="btn" id="hb-artwork" disabled>Application artwork…</button>
         <button class="btn" id="hb-emulator">Upload emulator…</button>
         <button class="btn" id="hb-roms" disabled>Copy from RomM…</button>
         <span id="hb-folders" class="muted"></span>
       </div>
       <details><summary>Skins, dashboards and utilities</summary>
-        <p>Use the Skins filter to review Aurora themes. Filter by Dashboards to try Series360 alongside Aurora. Launch default.xex manually. Startup settings stay unchanged.</p>
+        <p>Use the Skins filter to review Aurora themes. Filter by Dashboards to try Omni360 or Series360 alongside Aurora. In File Manager launch Omni360.xex for Omni360 or default.xex for Series360. Startup settings stay unchanged.</p>
         <p>For more options, browse <a href="https://github.com/catppuccin/aurora" target="_blank" rel="noopener noreferrer">Catppuccin for Aurora ↗</a> or
         <a href="https://github.com/Tupapa2712/AnyLink360" target="_blank" rel="noopener noreferrer">AnyLink360 ↗</a>.
         Find AnyLink360 Manager under Apps. If it says Staged, use Aurora’s File Manager to open the installer. Scanning alone does not install the plugin.</p>
@@ -54,6 +56,7 @@ export async function render(root, ctx) {
     q("#hb-scan").disabled = busy || !online;
     q("#hb-check").disabled = busy || !cid();
     q("#hb-refresh").disabled = q("#hb-import").disabled = q("#hb-emulator").disabled = busy;
+    q("#hb-artwork").disabled = busy || !catalog;
     q("#hb-roms").disabled = busy || !online || !catalog?.emulators?.length;
     q("#hb-folders").textContent = !online ? "Connect to copy ROMs." : catalog?.emulators?.length ? "Choose an emulator folder and a RomM platform." : "Install an emulator or scan /Hdd1/Emulators first.";
     root.querySelectorAll("[data-review]").forEach(b=>b.disabled = busy || !online);
@@ -130,6 +133,7 @@ export async function render(root, ctx) {
       ${plan.directories?.length?`<p>Ensure these folders exist</p>${plan.directories.map(d=>`<div class="mono">${esc(d)}</div>`).join("")}`:""}
       ${item.roms?"<p>Preserve keeps a different ROM already at that path. Applying downloads the selected files again and rechecks the plan.</p>":""}
       <p>Changed originals stay beside the files as .bak backups. Existing settings and unrelated files stay in place. Nothing is launched or enabled.</p>
+      ${item.filename==="Omni360.xex"?"<p>In Aurora, open File Manager → Hdd1 → Apps → Omni360 → Omni360.xex. Launch it manually. Your default dashboard stays unchanged.</p>":""}
       ${item.filename?.toLowerCase()==="anylink360_manager.xex"?"<p>This copies only the installer. Run AnyLink360_Manager.xex in Aurora’s File Manager. RustyBox leaves plugin slots, pploader.ini and launch.ini unchanged.</p>":""}
       ${item.shared ? '<div class="notice">Multiple versions use this folder. Check the selected variant.</div>' : ""}
       <div class="notice">Only install packages you trust. Hashes verify file contents, not the publisher.</div>
@@ -155,7 +159,11 @@ export async function render(root, ctx) {
         if(left)return;
         status.innerHTML=`<a href="#jobs/${job}">Job #${job}</a> · ${esc(j.step || j.status)}`;
         if(j.status==="done"){
-          if(item){
+          if(item?.artwork){
+            const plan=events.find(e=>e.type==="result" && e.name==="artwork_review")?.data;
+            if(!plan)throw Error("Review expired. Review the artwork again.");
+            item.artwork(plan);
+          }else if(item){
             const plan=events.find(e=>e.type==="result"&&e.name==="homebrew_review")?.data;
             if(!plan)throw Error("Review expired. Review this package again.");
             review(item,plan);
@@ -177,6 +185,14 @@ export async function render(root, ctx) {
     const target=e.target.closest("[data-review]");
     if(!target)return;
     runJob({action:"review",console_id:cid(),item:target.dataset.review},catalog.items.find(i=>i.id===target.dataset.review));
+  };
+  q("#hb-artwork").onclick=()=>{
+    const id=cid();
+    applicationArt({folders:online ? catalog.applications : [], consoleId:id,
+      consoleName:picker.selectedOptions[0]?.textContent || "Offline",
+      dialog, close:m=>{dialogs.delete(m);m.remove();},runJob,
+      active:()=>!left && id===cid() && !busy
+    }).catch(e=>toast(e.message,"err"));
   };
   q("#hb-roms").onclick=async()=>{
     const m=dialog("Copy games from RomM",`
@@ -240,8 +256,8 @@ export async function render(root, ctx) {
   function importDialog(category){
     const m=dialog("Import a package or menu",`
       <label class="field">Use file as<select id="hb-kind"><option value="Catalog">ConsoleMods package (match filename)</option>
-      <option value="Menu">ConsoleModsRepo_*.ini menu</option>${options(["Apps","Homebrew","Dashboards","Skins","Plugins","Utility","Emulators","Trainers","Mods"])}</select></label>
-      <p>Standalone .7z packages use the filename as the folder. Apps, Homebrew, Emulators and Dashboards also accept ZIP. Emulators get Roms, Saves and Screenshots folders. Use a stable name for updates. Maximum 128 MiB compressed and expanded.</p>
+      <option value="Menu">ConsoleModsRepo_*.ini menu</option>${options(["Apps","Homebrew","Dashboards","Skins","Plugins","Utility","Emulators","Ports","Trainers","Mods"])}</select></label>
+      <p>Standalone .7z packages use the filename as the folder. Apps, Homebrew, Emulators, Ports and Dashboards also accept ZIP. Ports install under Hdd1:/Ports. Emulators get Roms, Saves and Screenshots folders. Use a stable name for updates. Maximum 128 MiB compressed and expanded.</p>
       <p>For an Aurora utility include Main.lua at the root. Skins use a custom .xzp file. Name trainer archives by title ID (for example 545407F2.7z). Plugins and dashboards are copied only. Activation stays manual.</p>
       <input type="file" accept=".7z,.zip,.ini,.xzp,.xex"><label class="check"><input type="checkbox"> Replace cached file with the same name</label>
       <p>Import stores a copy in RustyBox. Review the package before installing. Refresh catalogs after importing a menu.</p>`,"Import file");
