@@ -63,6 +63,8 @@ class ConsoleProbeTests(unittest.TestCase):
         tests = {t['name']: t for t in report['tests']}
         self.assertEqual(tests['REST STOR partial-upload resume']['status'], 'unsupported')
         self.assertEqual(tests['REST RETR offset read']['status'], 'unsupported')
+        self.assertEqual(tests['SIZE']['status'], 'passed')
+        self.assertEqual(tests['SIZE']['detail'], report['payload_bytes'])
         self.assertEqual(tests['APPE partial-upload alternative']['status'], 'passed')
         self.assertEqual(tests['Cleanup owned sandbox']['status'], 'passed')
         self.assertEqual((self.root / 'Hdd1/existing-game.bin').read_bytes(), b'KEEP EXISTING CONTENT')
@@ -160,6 +162,13 @@ class ProbeUnitTests(unittest.TestCase):
                 self.probe.save()
             self.assertEqual(report.read_text(), 'last checkpoint')
             self.assertEqual(list(Path(directory).iterdir()), [report])
+
+    def test_rejects_incorrect_remote_size(self):
+        self.probe.created = True
+        with mock.patch.object(self.probe, 'session') as session:
+            session.return_value.__enter__.return_value.size.return_value = 1
+            with self.assertRaisesRegex(AssertionError, 'got 1'):
+                self.probe.payload_size()
 
     def test_readback_catches_same_length_changes(self):
         with mock.patch.object(self.probe, 'read', return_value=b'bad'):

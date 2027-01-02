@@ -146,6 +146,14 @@ class Probe:
         self.created = True
         return self.root
 
+    def payload_size(self):
+        with self.session() as ftp:
+            ftp.voidcmd('TYPE I')
+            size = ftp.size(self.path('payload.bin'))
+        if size != len(self.payload):
+            raise AssertionError(f'Expected {len(self.payload)} bytes, got {size}')
+        return size
+
     def checksum(self, command, expected):
         response = self.command(command + ' ' + self.path('payload.bin'))
         width = len(expected)
@@ -310,7 +318,7 @@ class Probe:
             self.run('XCRC absolute path', lambda: self.checksum('XCRC', f'{zlib.crc32(self.payload):08X}'))
             # Compare the legacy FTP response only. Required verification compares every byte.
             self.run('SITE MD5HASH absolute path', lambda: self.checksum('SITE MD5HASH', hashlib.md5(self.payload, usedforsecurity=False).hexdigest()))
-            self.run('SIZE', lambda: self.command('SIZE ' + self.path('payload.bin')))
+            self.run('SIZE', self.payload_size)
             self.run('MDTM', lambda: self.command('MDTM ' + self.path('payload.bin')))
             self.run('STAT file', lambda: self.command('STAT ' + self.path('payload.bin')))
             def nlst():
