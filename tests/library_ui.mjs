@@ -20,6 +20,7 @@ function setup(t) {
     name:kind,kind,id:i+1,paths:[{id:4,path:"/files",writable:true,health:{online:true}}]
   })));
   b.routes.set("/api/consoles",machines);
+  b.routes.set("/api/romm",{configured:false});
   b.routes.set("/api/settings",{});
   return b;
 }
@@ -219,4 +220,28 @@ test("torrent folder paging and offline state only read the catalog", async t =>
   $("#t-dir").dispatchEvent(new window.Event("change"));
   assert.match($("#t-list").textContent,/available right now/);
   assert.ok(calls.every(c=>c.method === "GET"));
+});
+
+test("Xbox folder import requires a new review after selecting optional RomM storage", async t => {
+  const { $, routes, calls, opened, root, ctx } = setup(t);
+  routes.set("/api/romm",{configured:true});
+  const preview = {title_id:"4D530805",disc:1,files:2,bytes:1000,required:3000,output:"/files/4D530805"};
+  routes.set("/api/consoles/1/xex/plan",preview);
+  routes.set("/api/consoles/1/xex/start",{job:15});
+  await tools(root,ctx);
+  const button = $("#xex-import button");
+  $("#xex-import input[name=source]").value = "/Hdd1/Games/Test";
+  button.click();
+  await until(()=>button.textContent==="Start import");
+  assert.equal(calls.at(-1).body.romm,false);
+  $("#xex-import input[name=romm]").click();
+  assert.equal(button.textContent,"Review import");
+  button.click();
+  await until(()=>button.textContent==="Start import");
+  assert.equal(calls.at(-1).body.romm,true);
+  button.click();
+  button.click();
+  await until(()=>opened.length===1);
+  assert.deepEqual(calls.at(-1).body.reviewed,preview);
+  assert.equal(calls.filter(c=>c.url.endsWith("/xex/start")).length,1);
 });

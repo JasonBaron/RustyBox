@@ -543,3 +543,44 @@ inventory verified expandable discs, hidden selections, clearing selections when
 switching consoles, the GOD copy destination, a single-folder delete preview,
 and the deployment plan for one selected GOD disc. The UI test used simulated
 responses. A live Aurora transfer remains to be tested.
+
+## Import an extracted game from the Xbox
+
+Use **Tools > Import an extracted Xbox 360 game** for an installed folder
+containing a working `default.xex` and its game files. Select one disc at
+a time. Keep the console in Aurora with FTP enabled.
+
+1. Select your Xbox and enter the game folder, for example
+   `/Hdd1/Games/My Game`. Select the folder that directly contains
+   `default.xex`. An executable by itself cannot recreate missing game data.
+2. Select a writable local GOD or ISO library. For a RomM copy, select
+   **Also store the rebuilt ISO in RomM** or choose **RomM only (ISO)**.
+   Only the local GOD option produces a ready-to-copy GOD folder.
+3. Review the title ID, media ID, disc, estimated storage and output.
+   Start the import and check Jobs. RustyBox stages a copy, packs the ISO
+   and checks the disc identity before publishing local output. An existing
+   local destination blocks the import. A GOD destination uses one title
+   directory, so use separate libraries for additional discs of the same title.
+4. To reinstall, open **Console**, select the indexed GOD library and review
+   the transfer to your configured GOD folder. Enable full checksum readback.
+   Rescan in Aurora and test the new launch entry. The import leaves the
+   original extracted game on the Xbox, so both entries may be visible.
+
+Rebuilding includes the files currently installed, including modifications.
+It cannot restore omitted files or reproduce the original retail disc.
+A matching title and a verified transfer do not establish launch compatibility.
+
+### Optional RomM storage
+
+Refresh the Xbox 360 catalog and index available files before importing.
+The upload uses the configured RomM server's chunked API and requires ROM
+write permission in addition to the normal read access. Existing read-only
+installations can continue to import locally. Use a trusted connection and
+leave write permission disabled if you do not need this option.
+
+RustyBox blocks known indexed title IDs and matching ISO filenames. Unindexed
+variants under different names can be missed. The upload requests a new ISO
+with overwrite disabled. On success run a RomM library scan and refresh the
+RustyBox catalog. If the upload fails after a local save, the local result
+is kept. Check RomM before retrying with **RomM only**. No shared writable
+RomM mount is required.

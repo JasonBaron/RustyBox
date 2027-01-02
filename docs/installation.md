@@ -95,6 +95,8 @@ RUSTYBOX_ROMM_TOKEN=replace-with-a-read-token
 
 Recreate the container after changing environment values. Open **Settings → RomM library → Index ZAR and ISO**. Use **Index all including ZIP** when needed. Check unavailable files in the job results. See [RomM API setup](console-workflow.md#romm-api-library) for HTTP range requirements and [emulator transfers](content-and-updates.md#emulators-and-romm) for other platforms.
 
+For optional [Xbox folder imports to RomM](console-workflow.md#optional-romm-storage), the configured API token needs ROM write permission. Keep the read-only token for ordinary catalog and download use.
+
 ### Local libraries
 
 Place [compose.local.yaml](../compose.local.yaml) alongside [compose.yaml](../compose.yaml). Set `RUSTYBOX_GAMES_PATH=/srv/games` in the project’s private `.env`, using your existing absolute host path. The overlay refuses to create a missing directory. Leave RomM values unset for local-only use.

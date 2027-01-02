@@ -14,6 +14,7 @@ pub(super) mod artwork;
 mod recovery;
 pub(super) mod romm;
 mod verify;
+mod xex;
 use serde_json::{Value, json};
 
 use super::{ApiError, ApiResult, AppState, S};
@@ -52,6 +53,8 @@ pub fn routes() -> Router<Arc<AppState>> {
             "/api/consoles/{id}/artwork",
             get(artwork::review).post(artwork::start),
         )
+        .route("/api/consoles/{id}/xex/plan", post(xex::preview))
+        .route("/api/consoles/{id}/xex/start", post(xex::start))
         .route("/api/consoles/{id}/verify", post(verify::start))
         .route("/api/consoles/{id}/status", get(connection_status))
         .route("/api/consoles/{id}/scan", post(scan))

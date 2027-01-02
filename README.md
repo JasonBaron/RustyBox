@@ -40,6 +40,8 @@ Open **Help** for your installed version and revision. Match that revision to a 
 
 ## Deploy with Docker Compose
 
+**Extracted games on your Xbox?** The development build can [import a folder containing default.xex](docs/console-workflow.md#import-an-extracted-game-from-the-xbox) as a local GOD or ISO. RomM ISO storage is optional. Use Console to send the GOD back after reviewing the plan.
+
 **Testing Alpha 8?** The nightly image runs as UID/GID 1000 by default. Follow the [non-root setup](docs/installation.md#non-root-setup) before switching an existing stack. The quick start below uses the published release.
 
 Use the [prebuilt Docker image](https://github.com/JasonBaron/RustyBox/pkgs/container/rustybox) on Linux AMD64. For a fresh install, run these commands in an empty directory with Docker and the Compose plugin installed. The server keeps your settings in `./config` and listens on `127.0.0.1:8088`.

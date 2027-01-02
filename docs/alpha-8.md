@@ -11,6 +11,9 @@ Record the commit, AMD64 image digest and hardware used for each check. Repeat a
 - [ ] Launch both games on hardware. Check that startup settings and other titles remain intact. Record dashboard, loader and console variation. Document missing coverage such as native RomM ZIP delivery.
 - [ ] Review release notes, redistribution terms and privacy. Publish the tested digest with version-specific pull and rollback instructions only after approval.
 
+- [ ] Exercise [XEX import](console-workflow.md#import-an-extracted-game-from-the-xbox) on a real extracted game. Verify the original remains intact, reinstall the GOD and confirm it launches in Aurora.
+- [ ] Test an opt-in ISO upload to a disposable RomM library, including duplicate handling, a permission failure and discovery after a library scan.
+
 ## Storage during upgrades
 
 Mount the private server configuration at `/config`. Back it up while the service is stopped. The process user must own the database and key files so it can restrict their permissions. Check that the same user can create a scratch directory in `RUSTYBOX_TEMP_DIR` and that sufficient space is visible inside the container. Check this explicitly on pooled filesystems. Keep read-only source mounts read-only. Avoid recursive ownership changes on shared libraries.
@@ -25,4 +28,4 @@ Review the archive reader first because it handles externally supplied bytes. Li
 
 ## Later work
 
-Test the companion on hardware, add a configurable XEX import workflow and validate optional RomM write access separately. Existing read-only installations should continue working without additional credentials.
+Test the companion on hardware. Existing read-only installations should continue working without additional credentials.

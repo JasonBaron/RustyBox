@@ -18,7 +18,7 @@ const features = {
   usb: "Prepare or back up supported USB devices. The default container has no host device access. Confirm the device and back up its contents before formatting.",
   import: "Bring files into a writable library. Copy keeps the source. Move removes it after transfer. Check the plan before starting.",
   compare: "Compare two libraries and review missing items before choosing what to send and in which direction.",
-  tools: "Create an ISO from a game folder containing default.xex. Select a writable destination and review the conversion plan.",
+  tools: "Import a folder containing default.xex from your Xbox into a local GOD or ISO library. Optionally store the ISO in RomM. Use Console to review and send the new GOD back. You can also create an ISO from a local folder.",
   jobs: "Follow progress, pause or resume supported transfers and save logs. Removing a history entry removes the record, so review recovery options first.",
   settings: "Configure access, RomM and optional sidebar shortcuts. Hiding a shortcut leaves the page available through Quick find.",
 };

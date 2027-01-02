@@ -1573,3 +1573,96 @@ async fn restart_reviews_all_unfinished_without_replaying_dashboard_action() {
     assert_eq!(end["job"]["status"], "done", "{end}");
     assert_eq!(server.actions.load(std::sync::atomic::Ordering::SeqCst), 0);
 }
+
+#[tokio::test]
+async fn xex_import_reviews_extracted_disc_and_keeps_original_and_existing_outputs() {
+    let e = env("xex_import");
+    let root = e.root.join("xbox");
+    let dir = root.join("Hdd1/Games/Test");
+    fs::create_dir_all(dir.join("Media")).unwrap();
+    let xex = rustybox::xbox::xex::build(1, 0x4d53_0805, 1, 1);
+    fs::write(dir.join("default.xex"), &xex).unwrap();
+    fs::write(dir.join("Media/test.bin"), [3; 16384]).unwrap();
+    let srv = rustybox::console::fake::start(&root, "xbox", "xbox").unwrap();
+    let id = make_console(&e, srv.addr.port()).await;
+    let plan = cons_url(id, "/xex/plan");
+    let start = cons_url(id, "/xex/start");
+    let (lib_id, pid) = lib(&e, "GOD", "god", "god", true).await;
+    let (_, iso) = lib(&e, "ISO", "iso", "isos", true).await;
+    let (_, readonly) = lib(&e, "Read only", "iso", "extra", false).await;
+    let request = |pid| json!({"path_id":pid,"source":"/Hdd1/Games/Test"});
+    assert!(
+        !call(&e.app, "POST", &plan, Some(request(readonly)))
+            .await
+            .0
+            .is_success()
+    );
+    assert!(
+        !call(&e.app, "POST", &start, Some(request(pid)))
+            .await
+            .0
+            .is_success()
+    );
+    let mut unsafe_req = request(pid);
+    unsafe_req["source"] = json!("/Hdd1/Games/../Test");
+    assert!(
+        !call(&e.app, "POST", &plan, Some(unsafe_req))
+            .await
+            .0
+            .is_success()
+    );
+    for dest in [pid, iso] {
+        let mut body = request(dest);
+        let (code, review) = call(&e.app, "POST", &plan, Some(body.clone())).await;
+        assert_eq!(code, StatusCode::OK, "{review}");
+        assert_eq!(review["files"], 2);
+        assert_eq!(review["title_id"], "4D530805");
+        let output = PathBuf::from(review["output"].as_str().unwrap());
+        assert!(!output.exists());
+        body["reviewed"] = review;
+        let (code, j) = call(&e.app, "POST", &start, Some(body)).await;
+        assert_eq!(code, StatusCode::OK, "{j}");
+        let job = wait_job(&e.app, j["job"].as_u64().unwrap()).await;
+        assert_eq!(job["job"]["status"], "done", "{job}");
+        assert!(output.exists());
+        assert!(
+            !call(&e.app, "POST", &plan, Some(request(dest)))
+                .await
+                .0
+                .is_success()
+        );
+    }
+    let (_, items) = call(
+        &e.app,
+        "GET",
+        &format!("/api/libraries/{lib_id}/items"),
+        None,
+    )
+    .await;
+    assert!(items.to_string().contains("4D530805"), "{items}");
+    // Use the ordinary, separately reviewed Send flow to reinstall the indexed GOD.
+    let send = json!({"items":[{"library_id":lib_id,"item_id":items["items"][0]["id"]}],
+        "checksum_readback":true,"layout":"titleid","replace":false,"after_copy":"none"});
+    let (_, preview) = call(
+        &e.app,
+        "POST",
+        &cons_url(id, "/send/plan"),
+        Some(send.clone()),
+    )
+    .await;
+    assert_eq!(preview["ok"], true, "{preview}");
+    let (code, started) = call(&e.app, "POST", &cons_url(id, "/send/start"), Some(send)).await;
+    assert_eq!(code, StatusCode::OK, "{started}");
+    let finished = wait_job(&e.app, started["job"].as_u64().unwrap()).await;
+    assert_eq!(finished["job"]["status"], "done", "{finished}");
+    let dest = preview["entries"][0]["output"]
+        .as_str()
+        .unwrap()
+        .trim_start_matches('/');
+    assert!(root.join(dest).join("00007000").is_dir());
+    assert_eq!(fs::read(dir.join("default.xex")).unwrap(), xex);
+    assert_eq!(
+        fs::read(dir.join("Media/test.bin")).unwrap(),
+        vec![3; 16384]
+    );
+}

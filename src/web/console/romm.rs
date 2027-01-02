@@ -16,6 +16,7 @@ const CACHE: &str = "romm-catalog.json";
 
 use crate::romm::{Config, Download};
 mod api;
+pub(super) mod upload;
 pub(super) use api::{API_LIBRARY, cover, fetch_cover};
 use api::{Details, scan};
 #[derive(Deserialize)]
