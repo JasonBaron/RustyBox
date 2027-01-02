@@ -13,6 +13,7 @@ Use a clean checkout with Git, Bash, Python 3, Docker and Compose on Linux AMD64
 ```bash
 set -e
 ./scripts/check-release.sh
+./scripts/clippy.sh
 ./scripts/scan-release.sh
 docker compose config --quiet
 ./scripts/check-stack.sh

@@ -63,7 +63,7 @@ pub fn ensure(config: &Path) -> Result<(PathBuf, PathBuf), Error> {
 /// Serve `app` over HTTPS until the process stops. A failure is reported and otherwise ignored:
 /// plain HTTP keeps working.
 pub async fn serve(config: PathBuf, bind: SocketAddr, app: axum::Router) {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    // Rustls selects the single provider enabled in Cargo.toml (ring).
     let (cert, key) = match ensure(&config) {
         Ok(p) => p,
         Err(e) => {
@@ -84,5 +84,18 @@ pub async fn serve(config: PathBuf, bind: SocketAddr, app: axum::Router) {
         .await
     {
         eprintln!("HTTPS stopped: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[tokio::test]
+    async fn https_can_load_a_generated_key_with_the_configured_provider() {
+        let root = std::env::temp_dir().join(format!("rb-tls-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let (cert, key) = super::ensure(&root).unwrap();
+        let result = axum_server::tls_rustls::RustlsConfig::from_pem_file(cert, key).await;
+        std::fs::remove_dir_all(root).unwrap();
+        result.expect("HTTPS must initialize with the locked provider features");
     }
 }

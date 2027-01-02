@@ -60,7 +60,7 @@ pub(in crate::web) fn encode_image(img: &image::DynamicImage) -> Vec<u8> {
             ][..],
         ),
     ] {
-        for (dst, word) in out[offset..].chunks_exact_mut(4).zip(words) {
+        for (dst, word) in out[offset..].as_chunks_mut::<4>().0.iter_mut().zip(words) {
             dst.copy_from_slice(&word.to_be_bytes());
         }
     }
@@ -74,7 +74,7 @@ pub(in crate::web) fn encode_image(img: &image::DynamicImage) -> Vec<u8> {
         },
         &mut out[HEADER..],
     );
-    for pair in out[HEADER..].chunks_exact_mut(2) {
+    for pair in out[HEADER..].as_chunks_mut::<2>().0 {
         pair.swap(0, 1);
     }
     out
@@ -461,7 +461,7 @@ mod tests {
         assert_eq!(asset.len(), SIZE);
         assert_eq!(&asset[..16], b"RXEA\0\0\0\x01\0\x0a\0\0\0\0\0\x04");
         assert_eq!(&asset[196..200], &0x004ae383u32.to_be_bytes());
-        for p in asset[HEADER..].chunks_exact_mut(2) {
+        for p in asset[HEADER..].as_chunks_mut::<2>().0 {
             p.swap(0, 1);
         }
         let mut pixels = vec![0; 1024 * 640 * 4];

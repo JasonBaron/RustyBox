@@ -17,11 +17,11 @@ Use the [feedback template](../.github/ISSUE_TEMPLATE/alpha-feedback.md). These 
 
 ## Delivery order
 
-**0.16.0-alpha.6** focuses on first-run setup and optional sources. Repeat the [Alpha 5 checks](testing.md#alpha-5-repeat-transfers) on this build. Use the [release candidate gates](fork-deployment.md#release-candidate-gates) to prioritize fixes. The r-numbers below identify work areas. Some shipped in a different order. Use this table to see what remains.
+**0.16.0-alpha.8** focuses on transfer recovery, help, startup reliability and scan results. See the [Alpha 8 checklist](alpha-8.md) and [release candidate gates](fork-deployment.md#release-candidate-gates). The Xbox companion and reverse imports are separate development work.
 
 | Priority | Available in the preview | Next acceptance check |
 |---|---|---|
-| 1. Installation and recovery | Versioned image, local Compose, test scripts and rollback instructions | Rehearse a clean Portainer install, upgrade and restore with an independent tester. Record the revision and image ID. |
+| 1. Installation and recovery | Versioned image, local Compose, test scripts and rollback instructions | Rehearse a clean Compose install, upgrade and restore with an independent tester. Record the revision and image ID. |
 | 2. Console reliability | Connection status, checksums, per-disc repair, history and retry | Repeat the [Alpha 2 recovery test](testing.md#alpha-2-xbox-recovery) on the candidate. Check a connection loss, zero uploads on a second pass and launch in Aurora. |
 | 3. RomM | API indexing, temporary conversion, archive sources, artwork and cartridge selection | Test a ZAR, a ZIP, an unavailable file and a stale catalog. Confirm source preservation, temporary cleanup and no ambiguous cover writes. |
 | 4. Content and Homebrew | Automatic checks, manual install discovery, local file removal, dashboard and Manager staging | Test offline catalog behavior, a corrupt duplicate, a stale deletion confirmation and a manual install. Confirm Aurora still launches. |

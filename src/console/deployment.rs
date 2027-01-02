@@ -126,8 +126,7 @@ fn verify(
     ftp: &mut Ftp,
     path: &str,
     bytes: u64,
-    hash: &str,
-    crc: u32,
+    (hash, crc): (&str, u32),
     require_checksum: bool,
     force_readback: bool,
     ctl: &Ctl,
@@ -140,17 +139,15 @@ fn verify(
             format!("Size verification failed: {path}, expected {bytes} bytes"),
         ));
     }
-    if !force_readback {
-        if let Some(remote_crc) = ftp.remote_crc32(path)? {
-            if remote_crc != crc {
-                return Err(Error::coded(
-                    409,
-                    "CHECKSUM_MISMATCH",
-                    format!("CRC32 verification failed: {path}"),
-                ));
-            }
-            return Ok(("checksum_verified", "ftp_xcrc"));
+    if !force_readback && let Some(remote_crc) = ftp.remote_crc32(path)? {
+        if remote_crc != crc {
+            return Err(Error::coded(
+                409,
+                "CHECKSUM_MISMATCH",
+                format!("CRC32 verification failed: {path}"),
+            ));
         }
+        return Ok(("checksum_verified", "ftp_xcrc"));
     }
     if require_checksum || force_readback {
         let mut writer = HashWriter(Sha1::new());
@@ -260,7 +257,7 @@ pub fn audit(
                 let stamp = checksums::stamp(src, &from, file.size);
                 let (hash, crc) = source_hash(src, &from, file.size, ctl)?;
                 let hash = format!("{:x}", hash.finalize());
-                let check = verify(ftp, &path, file.size, &hash, crc, true, true, ctl);
+                let check = verify(ftp, &path, file.size, (&hash, crc), true, true, ctl);
                 if stamp != checksums::stamp(src, &from, file.size) {
                     return Err(Error::conflict(format!(
                         "Source changed while checking {from}"
@@ -312,15 +309,33 @@ pub fn send(
     overwrite: bool,
     ctl: &Ctl,
 ) -> Result<Sent, Error> {
-    send_selected(ftp, src, src_rel, dest, overwrite, &[], ctl, None)
+    send_selected(
+        ftp,
+        src,
+        src_rel,
+        dest,
+        SendOptions {
+            overwrite,
+            ..Default::default()
+        },
+        ctl,
+        None,
+    )
+}
+#[derive(Default)]
+pub struct SendOptions<'a> {
+    pub overwrite: bool,
+    pub packages: &'a [String],
 }
 pub fn send_selected(
     ftp: &mut Ftp,
     src: &Loc,
     src_rel: &str,
     dest: &str,
-    overwrite: bool,
-    packages: &[String],
+    SendOptions {
+        overwrite,
+        packages,
+    }: SendOptions<'_>,
     ctl: &Ctl,
     report: Option<&dyn Fn(UploadSample<'_>)>,
 ) -> Result<Sent, Error> {
@@ -446,8 +461,7 @@ pub fn send_selected(
                         ftp,
                         &prev.destination,
                         prev.bytes,
-                        &hash,
-                        crc,
+                        (&hash, crc),
                         true,
                         ftp.options.checksum_readback,
                         ctl,
@@ -546,8 +560,7 @@ pub fn send_selected(
                                 ftp,
                                 &remote,
                                 bytes,
-                                &hash,
-                                crc,
+                                (&hash, crc),
                                 true,
                                 ftp.options.checksum_readback,
                                 ctl,
@@ -593,8 +606,7 @@ pub fn send_selected(
                                 ftp,
                                 &temp,
                                 part.size,
-                                &prefix_hash,
-                                prefix_crc,
+                                (&prefix_hash, prefix_crc),
                                 true,
                                 ftp.options.checksum_readback,
                                 ctl,
@@ -699,8 +711,7 @@ pub fn send_selected(
                         ftp,
                         &temp,
                         bytes,
-                        &hash,
-                        crc,
+                        (&hash, crc),
                         manifest.files[index].resumed_bytes > 0
                             || ftp.reuse_checksums
                             || ftp.repair,
@@ -904,7 +915,7 @@ mod tests {
             progress: &|_, _| {},
         })
     }
-    fn manifest(root: &PathBuf) -> Manifest {
+    fn manifest(root: &std::path::Path) -> Manifest {
         let path = std::fs::read_dir(root.join("manifests"))
             .unwrap()
             .next()
@@ -940,7 +951,21 @@ mod tests {
         let check =
             |f: &mut Ftp, save| ctl(|c| audit(f, &src, "game", dest, &packages, save, c)).unwrap();
         let repair = |f: &mut Ftp| {
-            ctl(|c| send_selected(f, &src, "game", dest, true, &packages, c, None)).unwrap()
+            ctl(|c| {
+                send_selected(
+                    f,
+                    &src,
+                    "game",
+                    dest,
+                    SendOptions {
+                        overwrite: true,
+                        packages: &packages,
+                    },
+                    c,
+                    None,
+                )
+            })
+            .unwrap()
         };
         let receipt = remote.join("RustyBox.json");
         let part = remote.join("RustyBox.json.part");
@@ -998,8 +1023,10 @@ mod tests {
                     &src,
                     "game",
                     dest,
-                    overwrite,
-                    &[pkg.to_string()],
+                    SendOptions {
+                        overwrite,
+                        packages: &[pkg.to_string()],
+                    },
                     ctl,
                     None,
                 )

@@ -6,7 +6,7 @@ Record the build revision, platform, steps, expected result, observed result and
 
 ## Rust lint checks
 
-Run `./scripts/clippy.sh` from the repository root with Docker. The container workflow runs this check before testing and publishing. It uses the locked dependencies and covers every workspace target, including tests. Clippy correctness and suspicious lints fail the build. Other warnings appear in the Actions summary for review.
+Run `./scripts/clippy.sh` from the repository root with Docker. The container workflow runs this check before testing and publishing. It uses the locked dependencies and covers every workspace target, including tests. Rust compiler and Clippy warnings fail the build and appear in the Actions summary for review.
 
 ## Alpha 8 browser checks
 

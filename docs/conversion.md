@@ -47,4 +47,4 @@ Checking offline means abgx360 can't compare against its online database of veri
 
 - ISO to GOD to ISO, unpack and pack, replacing, tidy, staging cleanup, cancel and the refusal cases are covered by automated tests through the real HTTP API, using synthetic games.
 - The release Docker image was run and converted a game to GOD; `abgx360` runs inside it and left a test file untouched.
-- **No real game ISO or GOD package has been converted yet.** The format code follows the libraries' behaviour and was checked on synthetic images, so run a first conversion on a game you can spare and check it on the console.
+- A matching transfer checksum verifies the copy. Launch the game on the target console before retiring any original files.

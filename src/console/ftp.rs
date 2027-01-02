@@ -397,8 +397,7 @@ impl Ftp {
         if self.crc_supported.is_none() {
             let features = self.diagnostic("FEAT")?.unwrap_or_default();
             self.crc_supported = Some(features.lines().any(|l| {
-                l.trim()
-                    .split_whitespace()
+                l.split_whitespace()
                     .next()
                     .is_some_and(|s| s.eq_ignore_ascii_case("XCRC"))
             }));

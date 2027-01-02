@@ -272,7 +272,7 @@ pub struct Source {
     pub image_bound: u64,
 }
 enum Data {
-    Zar(Zar),
+    Zar(Box<Zar>),
     Zip(ZipArchive<File>, usize),
 }
 impl Source {
@@ -287,7 +287,7 @@ impl Source {
                 let zar = Zar::open(file)?;
                 Ok(Self {
                     image_bound: zar.image_bound,
-                    data: Data::Zar(zar),
+                    data: Data::Zar(Box::new(zar)),
                 })
             }
             (Some("zip"), Some(i)) => {

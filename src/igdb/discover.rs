@@ -1139,10 +1139,10 @@ fn mock_meta(i: usize, name: &str, genre: i64) -> MockMeta {
             _ => vec![1],
         },
     );
-    if name.starts_with("Dead") || name.contains("Left 4") || name.contains("Alan") {
-        if let Some(t) = f.get_mut("theme") {
-            t.push(19);
-        }
+    if (name.starts_with("Dead") || name.contains("Left 4") || name.contains("Alan"))
+        && let Some(t) = f.get_mut("theme")
+    {
+        t.push(19);
     }
     f.insert(
         "persp",

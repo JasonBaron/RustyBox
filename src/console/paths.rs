@@ -17,7 +17,7 @@ pub fn validate(path: &str) -> Result<(), Error> {
             || part.ends_with([' ', '.'])
             || part
                 .bytes()
-                .any(|b| b < 32 || b >= 127 || b"\\/:*?\"<>|+=;,".contains(&b))
+                .any(|b| !(32..127).contains(&b) || b"\\/:*?\"<>|+=;,".contains(&b))
         {
             return Err(Error::validation(format!(
                 "Invalid FATX path component {part:?} in {path}"

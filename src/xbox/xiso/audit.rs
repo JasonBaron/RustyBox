@@ -23,6 +23,9 @@ fn malformed() -> Error {
     Error::validation("Invalid or unsupported Xbox file tree. Keep the source.")
 }
 
+// Byte offset, length, raw path and directory flag.
+type ImageRange = (u64, u64, Vec<u8>, bool);
+
 impl Volume<'_, File> {
     /// Minimum partition length that still contains every referenced extent.
     /// A file may span the 4 GiB boundary even when its start is below it.
@@ -41,7 +44,7 @@ impl Volume<'_, File> {
         Ok(end)
     }
 
-    fn ranges(&self, bytes: u64, ctl: &Ctl) -> Result<Vec<(u64, u64, Vec<u8>, bool)>, Error> {
+    fn ranges(&self, bytes: u64, ctl: &Ctl) -> Result<Vec<ImageRange>, Error> {
         let mut todo = vec![(self.root_sector, self.root_size, Vec::new(), 0)];
         let mut visited = HashSet::new();
         let mut ranges = Vec::new();

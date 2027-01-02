@@ -361,12 +361,16 @@ impl Db {
     fn get_bytes(&self, path: &str) -> Result<Vec<u8>, Error> {
         let url = format!("{}/{path}", self.base);
         let agent = Self::agent();
-        let r=agent.get(&url).call().or_else(|error|{
-            if matches!(error,ureq::Error::Transport(_)){
+        let response = match agent.get(&url).call() {
+            Err(ureq::Error::Transport(_)) => {
                 std::thread::sleep(Duration::from_millis(500));
                 agent.get(&url).call()
-            }else{Err(error)}
-        }).map_err(|e| Error::backend(format!("Arisen refresh failed for {path} ({e}). Kept the previous catalog. Local checks still work.")))?;
+            }
+            other => other,
+        };
+        let r = response.map_err(|e| Error::backend(format!(
+            "Arisen refresh failed for {path} ({e}). Kept the previous catalog. Local checks still work."
+        )))?;
         let mut b = Vec::new();
         r.into_reader()
             .take(64 * 1024 * 1024)

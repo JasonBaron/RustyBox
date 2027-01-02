@@ -79,11 +79,11 @@ impl<R: Read + Seek> Zar<R> {
         }
         let mut blocks = Vec::new();
         let mut cursor = 0;
-        for row in offsets.chunks_exact(40) {
+        for row in offsets.as_chunks::<40>().0 {
             if u64_at(row, 0) != cursor || cursor >= packed {
                 return Err(corrupt());
             }
-            for slot in row[8..].chunks_exact(2) {
+            for slot in row[8..].as_chunks::<2>().0 {
                 if cursor == packed {
                     break;
                 }
@@ -104,7 +104,7 @@ impl<R: Read + Seek> Zar<R> {
         let mut files = Vec::new();
         let mut dirs = Vec::new();
         let mut path_budget = 16 * 1024 * 1024usize;
-        for (i, node) in tree.chunks_exact(16).enumerate() {
+        for (i, node) in tree.as_chunks::<16>().0.iter().enumerate() {
             let path = paths[i].take().ok_or_else(corrupt)?;
             let a = u32_at(node, 4) as u64;
             let b = u32_at(node, 8) as u64;
@@ -121,7 +121,12 @@ impl<R: Read + Seek> Zar<R> {
                     return Err(corrupt());
                 }
                 let mut unique = HashSet::new();
-                for child in a as usize..(a + b) as usize {
+                for (child, slot) in paths
+                    .iter_mut()
+                    .enumerate()
+                    .skip(a as usize)
+                    .take(b as usize)
+                {
                     let mut pos = (u32_at(&tree, child * 16) & 0x7fff_ffff) as usize;
                     let first = *names.get(pos).ok_or_else(corrupt)?;
                     pos += 1;
@@ -147,7 +152,7 @@ impl<R: Read + Seek> Zar<R> {
                         .ok_or_else(corrupt)?;
                     if next.as_os_str().len() > 1024
                         || next.components().count() > 64
-                        || paths[child].replace(next).is_some()
+                        || slot.replace(next).is_some()
                     {
                         return Err(corrupt());
                     }

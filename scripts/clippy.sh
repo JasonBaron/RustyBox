@@ -10,5 +10,5 @@ docker run --rm \
   rust:1-slim-trixie bash -ec '
     rustup component add clippy
     cargo clippy --locked --workspace --all-targets -j 2 --message-format=short -- \
-      -D clippy::correctness -D clippy::suspicious
+      -D warnings
   '

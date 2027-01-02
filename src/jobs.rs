@@ -197,10 +197,10 @@ impl Job {
                 | Event::Result { .. }),
             ) = g.events.pop_front()
             {
-                if g.earlier.lines.len() >= KEPT_EVENTS {
-                    if let Some((id, _)) = g.earlier.lines.pop_front() {
-                        g.earlier.expired_before = id + 1;
-                    }
+                if g.earlier.lines.len() >= KEPT_EVENTS
+                    && let Some((id, _)) = g.earlier.lines.pop_front()
+                {
+                    g.earlier.expired_before = id + 1;
                 }
                 let id = g.event_base;
                 g.earlier.lines.push_back((id, old));

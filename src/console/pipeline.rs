@@ -713,8 +713,10 @@ mod tests {
                 &Loc::Local(root.join("source")),
                 "",
                 "/Hdd1/Games/12345678",
-                false,
-                &["00007000/A".into()],
+                crate::console::deployment::SendOptions {
+                    overwrite: false,
+                    packages: &["00007000/A".into()],
+                },
                 ctl,
                 None,
             )

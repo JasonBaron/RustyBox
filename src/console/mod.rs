@@ -292,59 +292,55 @@ pub fn scan_games(ftp: &mut Ftp, c: &Console, ctl: &Ctl) -> Result<Vec<ConsoleGa
                                     if ftp
                                         .read_to(&package_path, 0, &mut bytes, &mut |_| ctl.check())
                                         .is_ok()
+                                        && let Ok(header) = crate::xbox::stfs::parse(&bytes)
                                     {
-                                        if let Ok(header) = crate::xbox::stfs::parse(&bytes) {
-                                            let data = if crate::xbox::meta::god_has_data_folder(
-                                                Some(header.content_type),
-                                            ) {
-                                                match ftp.list(&format!("{package_path}.data")) {
-                                                    Ok(entries) => entries,
-                                                    Err(Error::NotFound(_)) => vec![],
-                                                    Err(error) => return Err(error),
-                                                }
-                                            } else {
-                                                vec![]
-                                            };
-                                            let mut sizes = vec![];
-                                            while let Some(part) = data.iter().find(|e| {
-                                                !e.is_dir
-                                                    && e.name.eq_ignore_ascii_case(&format!(
-                                                        "Data{:04}",
-                                                        sizes.len()
-                                                    ))
-                                            }) {
-                                                sizes.push(part.size);
-                                                if sizes.len() > 10000 {
-                                                    break;
-                                                }
+                                        let data = if crate::xbox::meta::god_has_data_folder(Some(
+                                            header.content_type,
+                                        )) {
+                                            match ftp.list(&format!("{package_path}.data")) {
+                                                Ok(entries) => entries,
+                                                Err(Error::NotFound(_)) => vec![],
+                                                Err(error) => return Err(error),
                                             }
-                                            let problems = crate::xbox::meta::god_problem_list(
-                                                x.size,
-                                                Some(header.content_type),
-                                                Some(&sizes),
-                                                crate::xbox::meta::god_parts(
-                                                    &bytes.as_slice(),
-                                                    x.size,
-                                                ),
-                                            );
-                                            let health = if problems.is_empty() {
-                                                None
-                                            } else {
-                                                Some(problems.join("; "))
-                                            };
-                                            let package_bytes = x.size + sizes.iter().sum::<u64>();
-                                            packages.push(Package {
-                                                data_parts: Some(sizes.len()),
-                                                verified_at_upload: false,
-                                                size_confirmed: false,
-                                                path: package_path,
-                                                media_id: header.media_id,
-                                                disc: header.disc_number,
-                                                discs: header.disc_count,
-                                                health,
-                                                bytes: package_bytes,
-                                            });
+                                        } else {
+                                            vec![]
+                                        };
+                                        let mut sizes = vec![];
+                                        while let Some(part) = data.iter().find(|e| {
+                                            !e.is_dir
+                                                && e.name.eq_ignore_ascii_case(&format!(
+                                                    "Data{:04}",
+                                                    sizes.len()
+                                                ))
+                                        }) {
+                                            sizes.push(part.size);
+                                            if sizes.len() > 10000 {
+                                                break;
+                                            }
                                         }
+                                        let problems = crate::xbox::meta::god_problem_list(
+                                            x.size,
+                                            Some(header.content_type),
+                                            Some(&sizes),
+                                            crate::xbox::meta::god_parts(&bytes.as_slice(), x.size),
+                                        );
+                                        let health = if problems.is_empty() {
+                                            None
+                                        } else {
+                                            Some(problems.join("; "))
+                                        };
+                                        let package_bytes = x.size + sizes.iter().sum::<u64>();
+                                        packages.push(Package {
+                                            data_parts: Some(sizes.len()),
+                                            verified_at_upload: false,
+                                            size_confirmed: false,
+                                            path: package_path,
+                                            media_id: header.media_id,
+                                            disc: header.disc_number,
+                                            discs: header.disc_count,
+                                            health,
+                                            bytes: package_bytes,
+                                        });
                                     }
                                 }
                             }

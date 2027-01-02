@@ -20,6 +20,7 @@ if sys.argv[2] == "0" and not any(r["Target"] == "Cargo.lock" for r in results):
 if sys.argv[2] == "1" and not any(r.get("Class") == "os-pkgs" for r in results):
     raise SystemExit("Expected OS package results")
 counts = collections.Counter()
+high = collections.defaultdict(set)
 blocked = 0
 for r in results:
     for secret in r.get("Secrets") or []:
@@ -28,11 +29,14 @@ for r in results:
     for vuln in r.get("Vulnerabilities") or []:
         severity = vuln["Severity"]
         counts[severity] += 1
+        if severity == "HIGH":
+            high[vuln["VulnerabilityID"]].add(vuln["PkgName"])
         if severity in ("CRITICAL", "HIGH"):
             fix = vuln.get("FixedVersion")
             print(severity, vuln["VulnerabilityID"], vuln["PkgName"], fix or "no listed fix")
             if severity == "CRITICAL" or fix:
                 blocked += 1
+print("Distinct high severity IDs", len(high))
 print("Vulnerability counts", dict(counts), "Blocking findings", blocked)
 if summary := os.getenv("GITHUB_STEP_SUMMARY"):
     target = "source and Cargo.lock" if sys.argv[2] == "0" else "Linux AMD64 image"
@@ -42,5 +46,10 @@ if summary := os.getenv("GITHUB_STEP_SUMMARY"):
         print(f"{sum(counts.values())} vulnerabilities ({counts['CRITICAL']} critical, "
               f"{counts['HIGH']} high), {secrets} secret matches, {blocked} blocking findings.",
               file=out)
+        if high:
+            print(f"\n{len(high)} distinct high severity IDs across {counts['HIGH']} package matches.\n", file=out)
+            print("| Advisory | Packages |\n| --- | --- |", file=out)
+            for advisory, packages in sorted(high.items()):
+                print(f"| {advisory} | {', '.join(sorted(packages))} |", file=out)
 sys.exit(int(blocked > 0))
 PY

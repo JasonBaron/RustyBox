@@ -682,8 +682,10 @@ pub fn run_entry(
         &w.src,
         &w.src_rel,
         &w.dest,
-        overwrite,
-        &w.packages,
+        super::deployment::SendOptions {
+            overwrite,
+            packages: &w.packages,
+        },
         ctl,
         Some(report),
     )?;

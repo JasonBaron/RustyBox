@@ -944,12 +944,12 @@ async fn plan_for(st: &AppState, id: u32, req: &SendReq) -> ApiResult<(Console, 
             .as_ref()
             .and_then(|c| c.find(&lp, &item.relpath, item.size))
             .cloned();
-        if let Some(expected) = req.catalog_sources.get(&item.id) {
-            if hit.as_ref().map(|h| &h.source) != Some(expected) {
-                return Err(ApiError::bad(
-                    "The RomM match changed. Refresh the catalog and review the selection.",
-                ));
-            }
+        if let Some(expected) = req.catalog_sources.get(&item.id)
+            && hit.as_ref().map(|h| &h.source) != Some(expected)
+        {
+            return Err(ApiError::bad(
+                "The RomM match changed. Refresh the catalog and review the selection.",
+            ));
         }
         sources.push(hit);
         let mut source = send::SendItem::from_library(&item, &lp);

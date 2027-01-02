@@ -33,7 +33,11 @@ fn seven(file: &Path, list: bool, limit: usize) -> Result<Vec<u8>, Error> {
     } else {
         cmd.args(["x", "-so", "-bd"]);
     }
-    cmd.args(["-p-", "-mmt=1", "--"])
+    // Accept only 7z containers. Do not auto-detect disk images or XZ files.
+    // The decoder does not need the server's credentials or environment.
+    cmd.env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .args(["-t7z", "-p-", "-mmt=1", "--"])
         .arg(file)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
