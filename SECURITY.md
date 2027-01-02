@@ -12,4 +12,6 @@ Use **Security → Report a vulnerability** on the fork if enabled. Otherwise co
 
 The [container workflow](.github/workflows/container.yml) runs [Trivy](scripts/scan-release.sh) on the source tree, Cargo.lock and the local Linux AMD64 image before publication. Scanner errors, missing package results, secret findings, critical vulnerabilities and high vulnerabilities with a listed fix fail the job. High findings without a listed fix remain visible for review. Scanner results depend on the database date and do not certify safety.
 
+The [coverage workflow](.github/workflows/jetrel-coverage.yml) publishes separate Rust and JavaScript LCOV reports for `main` and `develop`. Check the Rust job summary for line coverage. The scheduled SonarQube scan of `main` runs separately from image publication and imports JavaScript coverage for the matching commit. The current SonarQube server has no Rust analyzer.
+
 VirusTotal is a separate, public service. Submit only reviewed public release files. Never submit a live configuration, user logs, game archives or a private repository. Check the SHA-256 of the downloaded file against the report for that exact file.

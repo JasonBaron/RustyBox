@@ -40,7 +40,7 @@ jobs:
         with:
           version: v0.76.2
 
-      - name: Scan source and Rust dependencies
+      - name: Trivy source and Rust dependency scan
         run: ./scripts/scan-release.sh
 
       - name: Test Rust and browser code
@@ -66,7 +66,7 @@ jobs:
             -t "${IMAGE}:${IMAGE_TAG}" .
           test "$(docker image inspect --format '{{.Architecture}}' "${IMAGE}:${IMAGE_TAG}")" = amd64
 
-      - name: Scan the built image before publishing
+      - name: Trivy image scan before publishing
         run: ./scripts/scan-release.sh "${IMAGE}:${IMAGE_TAG}"
 
       - name: Smoke test with isolated mock configuration

@@ -12,7 +12,7 @@ case "$#" in
   *) echo "Usage: $0 [local-image]" >&2; exit 2 ;;
 esac
 python3 - "$report" "$#" <<'PY'
-import collections, json, sys
+import collections, json, os, sys
 with open(sys.argv[1]) as f:
     results = json.load(f)["Results"]
 if sys.argv[2] == "0" and not any(r["Target"] == "Cargo.lock" for r in results):
@@ -34,5 +34,13 @@ for r in results:
             if severity == "CRITICAL" or fix:
                 blocked += 1
 print("Vulnerability counts", dict(counts), "Blocking findings", blocked)
+if summary := os.getenv("GITHUB_STEP_SUMMARY"):
+    target = "source and Cargo.lock" if sys.argv[2] == "0" else "Linux AMD64 image"
+    secrets = sum(len(r.get("Secrets") or []) for r in results)
+    with open(summary, "a", encoding="utf-8") as out:
+        print(f"### Trivy scan of {target}", file=out)
+        print(f"{sum(counts.values())} vulnerabilities ({counts['CRITICAL']} critical, "
+              f"{counts['HIGH']} high), {secrets} secret matches, {blocked} blocking findings.",
+              file=out)
 sys.exit(int(blocked > 0))
 PY

@@ -109,7 +109,7 @@ Reply in the community thread where you found RustyBox. The [feedback template](
 - Login supports Argon2 password hashing and HTTP-only session cookies. Login is optional until configured. The supplied Compose files bind web ports to loopback.
 - The library and archive code checks paths, rejects unsafe links in supported workflows and limits extraction. Local content deletion checks the selected writable copy again before removal.
 - Transfer plans identify the console and destination. Use full readback when integrity matters. Matching sizes alone do not verify file contents.
-- CI runs Trivy on the source, Rust lockfile and built image before publishing. See [scan policy and limitations](SECURITY.md). Review external packages and only use media you are authorized to manage.
+- CI runs Trivy on the source, Rust lockfile and built image before publishing. SonarQube checks `main` separately. See [scan policy and limitations](SECURITY.md). Review external packages and only use media you are authorized to manage.
 
 ## Diagnose transfers
 
