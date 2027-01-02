@@ -821,6 +821,17 @@ async fn games_can_be_removed_only_when_confirmed_and_only_from_writable_folders
     assert_eq!(s, StatusCode::OK, "{v}");
     assert_eq!(v["items"][0]["name"], "Gears of War");
     assert!(e.root.join("god/Gears of War/4D5307D5").exists());
+    let mut stale = v["items"].clone();
+    stale[0]["relpath"] = json!("changed");
+    let (s, _) = call(
+        &e.app,
+        "POST",
+        &format!("/api/libraries/{}/items/remove", god.0),
+        Some(json!({"item_ids": [gid], "confirm": true, "reviewed":stale})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert!(e.root.join("god/Gears of War/4D5307D5").exists());
     // A read-only folder can't have games removed.
     let (s, _) = call(
         &e.app,
@@ -1240,4 +1251,33 @@ async fn a_drive_folder_for_add_ons_is_added_without_the_token_and_tidy_sorts_in
             .is_dir(),
         "the game stays in Games"
     );
+}
+
+#[tokio::test]
+async fn reviewed_iso_removal_preserves_the_other_copy() {
+    let e = env("delete_iso");
+    fill_inbox(&e);
+    let iso = lib(&e, "ISO", "iso", "isos", true).await;
+    run(&e, req(&e, &["Alan Wake.iso"], "copy", iso)).await;
+    let (_, games) = call(&e.app, "GET", "/api/games", None).await;
+    let copy = &games["games"][0]["copies"][0];
+    assert_eq!(copy["writable"], true, "{games}");
+    let path = e.root.join("isos").join(copy["relpath"].as_str().unwrap());
+    let url = format!("/api/libraries/{}/items/remove", iso.0);
+    let ids = json!([copy["item_id"]]);
+    let (_, plan) = call(&e.app, "POST", &url, Some(json!({"item_ids":ids}))).await;
+    assert_eq!(plan["items"][0]["path"], p(&path));
+    assert!(path.exists());
+    let (s, result) = call(
+        &e.app,
+        "POST",
+        &url,
+        Some(json!({"item_ids":ids, "confirm":true, "reviewed":plan["items"]})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{result}");
+    let job = wait_job(&e.app, result["job"].as_u64().unwrap()).await;
+    assert_eq!(job["job"]["status"], "done", "{job}");
+    assert!(!path.exists());
+    assert!(e.root.join("inbox/Alan Wake.iso").exists());
 }

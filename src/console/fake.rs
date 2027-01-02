@@ -7,20 +7,26 @@ use std::{
     io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
     net::{SocketAddr, TcpListener, TcpStream},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
     thread,
 };
 
 pub struct FakeAurora {
+    pub actions: Arc<AtomicUsize>,
     pub addr: SocketAddr,
     pub root: PathBuf,
 }
 
 struct Cfg {
+    actions: Arc<AtomicUsize>,
     root: PathBuf,
     user: String,
     pass: String,
     quirks: Quirks,
+    stores: AtomicUsize,
 }
 
 /// Ways a real console's FTP server might differ from the usual, for tests.
@@ -30,6 +36,15 @@ pub struct Quirks {
     pub dos_list: bool,
     /// Say a wrong address in the passive-mode answer (as a server behind NAT might).
     pub wrong_pasv_ip: bool,
+    pub reject_rest: bool,
+    pub fail_stor_once: bool,
+    pub drop_stor_once: bool,
+    pub append: bool,
+    pub fail_all_stores: bool,
+    pub corrupt_upload: bool,
+    pub xcrc: bool,
+    pub no_space_reporting: bool,
+    pub available_bytes: Option<u64>,
 }
 
 /// Start serving `root` on a free port of the loopback address. The thread runs until the
@@ -48,11 +63,14 @@ pub fn start_with(
     let root = fs::canonicalize(root)?;
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let addr = listener.local_addr()?;
+    let actions = Arc::new(AtomicUsize::new(0));
     let cfg = Arc::new(Cfg {
+        actions: actions.clone(),
         root: root.clone(),
         user: user.into(),
         pass: pass.into(),
         quirks,
+        stores: AtomicUsize::new(0),
     });
     thread::spawn(move || {
         for conn in listener.incoming().flatten() {
@@ -62,7 +80,11 @@ pub fn start_with(
             });
         }
     });
-    Ok(FakeAurora { addr, root })
+    Ok(FakeAurora {
+        addr,
+        root,
+        actions,
+    })
 }
 
 fn say(w: &mut TcpStream, s: &str) -> std::io::Result<()> {
@@ -143,6 +165,49 @@ fn session(conn: TcpStream, cfg: &Cfg) -> std::io::Result<()> {
                     say(&mut w, "530 Login incorrect")?;
                 }
             }
+            "FEAT" if cfg.quirks.xcrc => say(
+                &mut w,
+                "211-Extensions supported:\r\n XCRC filename\r\n UTF8\r\n211 END",
+            )?,
+            "XCRC" if cfg.quirks.xcrc => {
+                match norm(&cwd, arg)
+                    .map(|v| real(cfg, &v))
+                    .filter(|p| p.is_file())
+                {
+                    Some(p) => say(
+                        &mut w,
+                        &format!(
+                            "211-Calculating CRC32 hash, please wait...\r\n {:08X}\r\n211 END",
+                            crc32fast::hash(&fs::read(p)?)
+                        ),
+                    )?,
+                    None => say(&mut w, "550 No such file")?,
+                }
+            }
+            "SITE" if !cfg.quirks.no_space_reporting && arg == "DRIVEBYTESFREE" => {
+                let response = if cwd.split('/').filter(|p| !p.is_empty()).count() == 1 {
+                    format!(
+                        "211 {}",
+                        cfg.quirks.available_bytes.unwrap_or(1_000_000_000_000)
+                    )
+                } else {
+                    "500 Execution failed".into()
+                };
+                say(&mut w, &response)?;
+            }
+            "HELP" if arg == "SITE" => say(
+                &mut w,
+                "211-SITE Commands\r\n Command:  SITE RESTART\r\n Command:  SITE REBOOT\r\n211 END",
+            )?,
+            "SITE" if matches!(arg, "RESTART" | "REBOOT") => {
+                cfg.actions.fetch_add(1, Ordering::SeqCst);
+                say(&mut w, "200 Simulated action")?;
+            }
+            "SITE" if arg == "REVISION" => say(&mut w, "200 Aurora test revision")?,
+            "SITE" if !cfg.quirks.no_space_reporting && arg == "STORAGEINFO" => say(
+                &mut w,
+                "211-Storage Space Information\r\n Hdd1: 10.0 GB / 20.0 GB [50.0% free]\r\n211 END",
+            )?,
             "TYPE" => say(&mut w, "200 OK")?,
             "NOOP" => say(&mut w, "200 OK")?,
             "SYST" => say(&mut w, "215 UNIX Type: L8")?,
@@ -173,6 +238,10 @@ fn session(conn: TcpStream, cfg: &Cfg) -> std::io::Result<()> {
                 )?;
             }
             "REST" => {
+                if cfg.quirks.reject_rest {
+                    say(&mut w, "502 REST unsupported")?;
+                    continue;
+                }
                 rest = arg.parse().unwrap_or(0);
                 say(&mut w, "350 OK")?;
             }
@@ -211,7 +280,17 @@ fn session(conn: TcpStream, cfg: &Cfg) -> std::io::Result<()> {
                 drop(d);
                 say(&mut w, if ok { "226 Done" } else { "426 Aborted" })?;
             }
-            "STOR" => {
+            "APPE" if !cfg.quirks.append => {
+                pasv.take();
+                say(&mut w, "502 Command not found")?;
+            }
+            "STOR" | "APPE" => {
+                let attempt = cfg.stores.fetch_add(1, Ordering::SeqCst);
+                if cfg.quirks.fail_all_stores || (cfg.quirks.fail_stor_once && attempt == 0) {
+                    pasv.take();
+                    say(&mut w, "451 Temporary write failure")?;
+                    continue;
+                }
                 let p = norm(&cwd, arg).map(|v| real(cfg, &v));
                 let Some(l) = pasv.take() else {
                     say(&mut w, "425 Use PASV first")?;
@@ -224,7 +303,11 @@ fn session(conn: TcpStream, cfg: &Cfg) -> std::io::Result<()> {
                 };
                 say(&mut w, "150 Receiving")?;
                 let (mut d, _) = l.accept()?;
-                let mut f = fs::File::create(&p)?;
+                let mut f = if cmd == "APPE" {
+                    fs::OpenOptions::new().append(true).open(&p)?
+                } else {
+                    fs::File::create(&p)?
+                };
                 let mut buf = vec![0u8; 64 * 1024];
                 loop {
                     let n = d.read(&mut buf).unwrap_or(0);
@@ -232,6 +315,13 @@ fn session(conn: TcpStream, cfg: &Cfg) -> std::io::Result<()> {
                         break;
                     }
                     f.write_all(&buf[..n])?;
+                    if cfg.quirks.drop_stor_once && attempt == 0 {
+                        return Ok(());
+                    }
+                }
+                if cfg.quirks.corrupt_upload && f.metadata()?.len() > 0 {
+                    f.seek(SeekFrom::Start(0))?;
+                    f.write_all(&[255])?;
                 }
                 say(&mut w, "226 Done")?;
             }

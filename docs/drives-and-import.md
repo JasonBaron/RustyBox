@@ -7,7 +7,7 @@ RustyBox only sees folders inside its own container. A drive plugged into your P
 ### From your browser (Chrome, Edge or Brave, on Linux, macOS or Windows)
 
 1. Plug the drive into the computer you are browsing from and let the system mount it as usual.
-2. Open RustyBox over **HTTPS**: `https://<server>:8443`. RustyBox makes its own certificate, so the browser warns once per computer; choose to continue. (Browsers only allow a page to pick a folder when the page is secure.) Publish port `8443` in your compose file, as in the install guide. A server behind your own HTTPS proxy works the same, with no warning.
+2. Open RustyBox through your HTTPS proxy. To use its built-in self-signed certificate instead, set `RUSTYBOX_TLS_BIND=0.0.0.0:8443` and add `127.0.0.1:8443:8443` under Compose ports. Use HTTPS on that port and verify the certificate before trusting it.
 3. **Xbox drive → Choose the drive folder…**, pick the drive, say what it is formatted as (FAT32 limits single files to under 4 GB) and the folder that holds the games, then **Connect the drive**. Leave *Allow RustyBox to copy games onto the drive* off to only look.
 
 RustyBox now treats it like any other drive: it scans it, compares it with a library, copies games to it. The page does the file work, so **keep a RustyBox page open** in that browser while you use the drive. After closing the browser, open RustyBox again and press **Reconnect** on the Xbox drive page (the browser asks you again for permission to use the folder). If the browser isn't connected, the drive shows as offline and RustyBox keeps its list.

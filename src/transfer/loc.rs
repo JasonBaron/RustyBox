@@ -68,6 +68,12 @@ impl Loc {
         }
     }
 
+    /// Console reads and library deletion must not race, including reused GOD copies.
+    pub fn source_resource(&self, rel: &str) -> String {
+        use sha1::{Digest, Sha1};
+        format!("source:{:x}", Sha1::digest(self.describe(rel).as_bytes()))
+    }
+
     pub fn stat(&self, rel: &str) -> Result<Option<Stat>, Error> {
         match self {
             Loc::Local(root) => {

@@ -18,6 +18,15 @@ use rayon::prelude::*;
 use super::Ctl;
 use crate::{error::Error, xbox::catalog};
 
+fn checked_prefix(path: &Path, offset: u64, estimate: u64, ctl: &Ctl) -> Result<u64, Error> {
+    let file = File::open(path)?;
+    let volume = crate::xbox::xiso::Volume::open(&file)?
+        .filter(|v| v.partition_offset() == offset)
+        .ok_or_else(|| Error::validation("Cannot confirm Xbox game partition offset"))?;
+    let required = volume.required_bytes(ctl)?;
+    Ok(required.max(estimate.min(file.metadata()?.len() - offset)))
+}
+
 fn be(e: impl std::fmt::Display) -> Error {
     Error::backend(format!("{e:#}"))
 }
@@ -52,7 +61,15 @@ pub fn inspect_iso(iso_path: &Path) -> Result<(String, String, ContentType, u64)
     let mut image = iso::IsoReader::read(file).map_err(be)?;
     let info = TitleInfo::from_image(&mut image).map_err(be)?;
     let e = info.execution_info;
-    let used = image.get_max_used_prefix_size().min(len);
+    let used = checked_prefix(
+        iso_path,
+        image.volume_descriptor.root_offset,
+        image.get_max_used_prefix_size().min(len),
+        &Ctl {
+            cancelled: &|| false,
+            progress: &|_, _| {},
+        },
+    )?;
     Ok((
         format!("{:08X}", e.title_id),
         format!("{:08X}", e.media_id),
@@ -69,7 +86,12 @@ pub fn iso_to_god(o: &IsoToGod, ctl: &Ctl) -> Result<GodResult, Error> {
     let (exe_info, content_type) = (info.execution_info, info.content_type);
 
     let data_size = if o.trim {
-        source.get_max_used_prefix_size()
+        checked_prefix(
+            o.iso,
+            source.volume_descriptor.root_offset,
+            source.get_max_used_prefix_size(),
+            ctl,
+        )?
     } else {
         file_len.saturating_sub(source.volume_descriptor.root_offset)
     };
@@ -438,6 +460,28 @@ mod tests {
         }
         fs::write(path, &bytes).unwrap();
         bytes
+    }
+
+    #[test]
+    fn trim_includes_large_file_ending_beyond_four_gib() {
+        let d = tmp("large-extent");
+        let iso = d.join("game.iso");
+        let mut data = xiso::build_simple_disc(&[0; 32]);
+        let root = 40 * 2048;
+        data[root + 4..root + 8].copy_from_slice(&1_783_936u32.to_le_bytes());
+        data[root + 8..root + 12].copy_from_slice(&2_207_680_512u32.to_le_bytes());
+        fs::write(&iso, data).unwrap();
+        let file = OpenOptions::new().write(true).open(&iso).unwrap();
+        let end = 1_783_936u64 * 2048 + 2_207_680_512;
+        file.set_len(end + 2048).unwrap();
+        let ctl = Ctl {
+            cancelled: NO_CANCEL,
+            progress: NO_PROGRESS,
+        };
+        assert_eq!(checked_prefix(&iso, 0, 3_731_718_144, &ctl).unwrap(), end);
+        file.set_len(end - 1).unwrap();
+        assert!(checked_prefix(&iso, 0, 3_731_718_144, &ctl).is_err());
+        fs::remove_dir_all(d).unwrap();
     }
 
     #[test]

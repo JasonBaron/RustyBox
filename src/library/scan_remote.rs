@@ -142,9 +142,9 @@ fn visit(
             continue;
         }
         let item = match scanner {
-            Scanner::Iso if e.name.to_lowercase().ends_with(".iso") => Some(Found {
+            Scanner::Iso if super::disc_image_name(&e.name) => Some(Found {
                 relpath,
-                name: e.name[..e.name.len() - 4].to_string(),
+                name: e.name.rsplit_once('.').unwrap().0.to_owned(),
                 kind: "iso".into(),
                 size: e.size,
                 mtime: e.mtime,
@@ -248,7 +248,7 @@ pub fn scan(
                 meta::read_iso(&file)
             }
             Scanner::God => read_god(r, &f.relpath),
-            Scanner::Files => continue,
+            Scanner::Archive | Scanner::Files => continue,
         };
         f.meta = match result {
             Ok(m) => MetaState::Set(m),

@@ -1,272 +1,149 @@
-<div align="center">
+<p align="center"><img src="Images/banner.png" alt="RustyBox" width="100%"></p>
 
-<img src="Images/banner.png" alt="RustyBox" width="100%">
+# RustyBox for Xbox 360
 
-# RustyBox
+**0.16.0-alpha.7 · Community prerelease · Linux AMD64 · Docker**
 
-### The self-hosted control centre for your modded Xbox 360
+**Start with just an Xbox.** Connect to Aurora and scan the console without setting up a library. Add local folders, RomM or both whenever you want to send games. ROMarr is optional.
 
-Organise every game you own, convert ISOs to Games on Demand, find and download new ones, and send them to your console, all from one fast, beautiful web app that runs on a box in your cupboard.
+Pick a game, see which discs are already on your Xbox, and review exactly where each file will go. RustyBox can unpack a ZAR or ZIP, build a Games on Demand (GOD) package in temporary storage, transfer it over FTP and read the files back to verify them.
 
-<br>
+[Alpha 7 notes](docs/alpha-7.md) · [Deploy](#deploy-with-docker-compose) · [Komodo](docs/installation.md#komodo) · [Portainer](docs/installation.md#portainer) · [RomM](docs/installation.md#romm-api) · [Roadmap](docs/roadmap.md) · [Feedback](#what-id-like-you-to-test) · [Security](SECURITY.md)
 
-[![Docker Pulls](https://img.shields.io/docker/pulls/wb20244/rustybox?logo=docker&logoColor=white&color=2496ED)](https://hub.docker.com/r/wb20244/rustybox)
-[![Docker Image Size](https://img.shields.io/docker/image-size/wb20244/rustybox/latest?logo=docker&logoColor=white&color=2496ED)](https://hub.docker.com/r/wb20244/rustybox)
-[![Built with Rust](https://img.shields.io/badge/built%20with-Rust-e8743b?logo=rust&logoColor=white)](https://www.rust-lang.org)
-[![License: MIT](https://img.shields.io/badge/license-MIT-3fb97a)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.13-e8743b)](docs/plan.md)
+![Console showing installed games, missing discs and items needing review](Images/alpha-console.png)
 
-**[Quick start](#-quick-start)** &nbsp;·&nbsp; **[Features](#-what-it-does)** &nbsp;·&nbsp; **[Screenshots](#-screenshots)** &nbsp;·&nbsp; **[How to use it](#-how-to-use-it)** &nbsp;·&nbsp; **[Docs](docs/README.md)**
+*Alpha 5 in mock mode. The console, storage, game files and metadata shown here are simulated.*
 
-</div>
+## Why I built this fork
 
-<br>
+I started out repasting my 360 and ended up trying to solve a very specific problem. I wanted to keep my games compressed in RomM and send one to the Xbox without keeping an ISO and a GOD copy on my server.
 
-<div align="center">
+[WB2024’s original RustyBox](https://github.com/WB2024/RustyBox) gave me a starting point. I've put roughly 300–400 hours into this fork with help from AI, including work on RomM integration, transfer recovery, web and library safeguards, and testing on my own Xbox.
 
-## ☕ RustyBox is free. Help keep it that way.
+**My only console runs PeerPressure with Aurora.** I especially want feedback from anyone with an RGH or JTAG console, a different dashboard, or USB storage. This is an alpha. Back up your configuration and start with one noncritical title.
 
-**Every feature you see here was built by one person, in evenings and weekends, and given away for nothing.**<br>
-No ads. No subscriptions. No tracking. No paywalled "pro" tier. Ever.
+## Deploy with Docker Compose
 
-**If RustyBox saved you an afternoon of fighting folders, converting discs or copying games to a console, a coffee is the nicest way to say thanks. It pays for the late nights and it directly decides what gets built next.**
-
-<br>
-
-<a href="https://buymeacoffee.com/succinctrecords"><img src="https://img.shields.io/badge/Buy%20Me%20A%20Coffee-Support-yellow?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me A Coffee" height="48"></a>
-
-**🧡 Every coffee = more features, faster fixes, and a very happy developer. Thank you!**
-
-</div>
-
-<br>
-
----
-
-## ✨ What it does
-
-| | |
-|---|---|
-| 📚 **One library for everything** | ISOs, Games on Demand, mods, trainers, homebrew, saves, title updates and emulators, spread across as many disks and shares as you like. Duplicates, damaged copies and missing files are spotted for you. |
-| 🎮 **Games with cover art** | Every game matched by title ID and dressed with cover art, genres and descriptions from IGDB. Search, sort, filter, list or covers view. |
-| 🔄 **Convert in one click** | ISO ⇄ Games on Demand, unpack to a folder, build an ISO from a folder, check and fix ISOs. Multi-disc games handled. Every action shows a plan first. |
-| 🕹️ **Straight to the console** | Browse, scan, compare and send games to your Xbox 360 over FTP (Aurora). Replace a game without losing its saves. |
-| 💽 **Manage the Xbox's hard drive** | Compare the drive with your library, mirror it, tidy it, and find add-ons and updates that are in the wrong folder, without ever unplugging it from its PC. |
-| 🧭 **Discover and download** | Browse every Xbox 360 game on IGDB with real filters (genre, theme, game mode, series, developer, age rating, co-op and more), see everything about a game, then grab one from **Usenet or torrents**. It is downloaded, converted to GOD, put in your library, copied to the drive and sent to the console, automatically if you want. |
-| 💽 **Xbox drive from your browser** | Plug the Xbox's hard drive into any computer, open RustyBox in Chrome, Edge or Brave and pick the folder. No program to install, no token to type. |
-| 🧲 **Torrents, your way** | Search torrent indexers like you do Usenet, or open a `.torrent` file, **tick just the files you want** out of thousands, and qBittorrent downloads only those. From a wanted game, **search inside your torrent files** (pick the folder, or one torrent) and grab just that game. |
-| 🧩 **Mods, trainers and updates** | Install mods, trainers and homebrew, and find and install title updates, all with a preview of exactly where each file goes. |
-| 🔌 **USB tools** | Build a Bad Avatar stick, format and back up USB drives. Only removable sticks are ever offered. |
-| 🛡️ **Safe by design** | Plan before you act. Nothing is deleted or overwritten without a preview you approve. Writes go to `.part` files and are renamed when complete. |
-
-<br>
-
-## 📸 Screenshots
-
-<p align="center">
-  <img src="Images/dashboard.png" alt="Dashboard" width="100%"><br>
-  <sub><b>Dashboard</b>: what needs attention, storage at a glance, and one click to anywhere.</sub>
-</p>
-
-<table>
-  <tr>
-    <td width="50%"><img src="Images/games-covers.png" alt="Games, covers view"><br><sub><b>Games</b>: covers view. Every game across every library.</sub></td>
-    <td width="50%"><img src="Images/games-list.png" alt="Games, list view"><br><sub><b>Games</b>: list view, showing where each copy lives.</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="Images/libraries.png" alt="Libraries"><br><sub><b>Libraries</b>: any folder on any disk, grouped by purpose.</sub></td>
-    <td width="50%"><img src="Images/library.png" alt="A library"><br><sub><b>A library</b>: sortable, searchable, convert and send from here.</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="Images/discover.png" alt="Discover"><br><sub><b>Discover</b>: browse every Xbox 360 game and download it.</sub></td>
-    <td width="50%"><img src="Images/wanted.png" alt="Wanted"><br><sub><b>Wanted</b>: Radarr-style tracking for the games you want.</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="Images/torrents.png" alt="Torrents"><br><sub><b>Torrents</b>: browse your folders of .torrent files.</sub></td>
-    <td width="50%"><img src="Images/torrent-picker.png" alt="Choosing files inside a torrent"><br><sub><b>Pick files</b>: tick the games you want out of 4,459.</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="Images/quick-find.png" alt="Quick find"><br><sub><b>Quick find</b>: <kbd>Ctrl</kbd>+<kbd>K</kbd> jumps to anything.</sub></td>
-    <td width="50%"><img src="Images/light-theme.png" alt="Light theme"><br><sub><b>Light and dark</b>: follows your system, or switch by hand.</sub></td>
-  </tr>
-</table>
-
-<p align="center">
-  <img src="Images/mobile-dashboard.png" alt="Dashboard on a phone" width="24%">
-  &nbsp;
-  <img src="Images/mobile-games.png" alt="Games on a phone" width="24%"><br>
-  <sub><b>Works on your phone</b>: a proper mobile layout, not an afterthought.</sub>
-</p>
-
-<br>
-
-## 🚀 Quick start
-
-You need Docker with Compose and a folder of games. That's it.
-
-**1. Save this as `compose.yaml`**
-
-```yaml
-services:
-  rustybox:
-    image: wb20244/rustybox:latest
-    container_name: rustybox
-    restart: unless-stopped
-    init: true
-    ports:
-      - "8088:8080"                        # the web interface
-      - "8443:8443"                        # the same, over HTTPS (needed to share a drive from the browser)
-    volumes:
-      - ./config:/config                   # settings and the index
-      - /path/to/your/games:/data/games    # change the left side to your own folder
-    environment:
-      RUSTYBOX_PUID: "1000"                # who owns files RustyBox creates
-      RUSTYBOX_PGID: "1000"
-```
-
-**2. Start it**
+Use the [prebuilt Docker image](https://github.com/JasonBaron/RustyBox/pkgs/container/rustybox) on Linux AMD64. For a fresh install, run these commands in an empty directory with Docker and the Compose plugin installed. The server keeps your settings in `./config` and listens on `127.0.0.1:8088`.
 
 ```bash
-docker compose up -d
+curl -fL https://github.com/JasonBaron/RustyBox/releases/download/v0.16.0-alpha.7/compose.ghcr.yaml -o compose.yaml
+docker compose config --quiet
+docker compose up -d --wait
+docker compose exec -T rustybox rustybox --version
 ```
 
-**3. Open <http://localhost:8088>** (or `http://<your-server>:8088`) and follow the first-run checklist below.
+The [registry Compose file](compose.ghcr.yaml) defaults to `latest`. To select another image, set `RUSTYBOX_IMAGE` in the same directory’s `.env` file, then run `docker compose up -d --wait` again.
 
-> **Just want to look around first?** Run `docker run --rm -p 8088:8080 wb20244/rustybox serve --mock` for a demo with a pretend console, drives and network. Nothing real is touched.
+| Image | When to use it |
+| --- | --- |
+| `ghcr.io/jasonbaron/rustybox:latest` | Follow the current release, including prereleases. |
+| `ghcr.io/jasonbaron/rustybox:v0.16.0-alpha.7` | Stay on Alpha 7. |
+| `ghcr.io/jasonbaron/rustybox:nightly` | Test successful builds from pushes to `develop`. |
 
-<details>
-<summary><b>First-run checklist</b> (about five minutes)</summary>
-
-<br>
-
-1. **Libraries → New library.** Pick a type (ISO games, GOD games, …), add your folder, press **Scan now**.
-2. Open **Games**. Everything found is listed, matched by title ID.
-3. **Settings → Game information.** Paste a free Twitch client ID and secret (the page shows how) to get cover art and descriptions, then press **Fetch game info** on the Games page.
-4. *Optional:* add your console (**Console**), connect the Xbox's hard drive (**Xbox drive**), set up downloads (**Wanted → Setup**), and turn on a login (**Settings → Security**) if the server is shared.
-
-</details>
-
-Need more? See the full **[installation guide](docs/installation.md)** (network shares, the drive agent, USB access, updating, backups, building from source) and the **[configuration reference](docs/configuration.md)**.
-
-<br>
-
-## 🧭 How to use it
-
-<details open>
-<summary><b>Organise what you already have</b></summary>
-
-<br>
-
-Create a library for each kind of thing (ISO games, GOD games, mods…) and add the folders that hold them. RustyBox indexes them without moving anything. **Games** then shows every title with every place a copy lives, flags the same disc twice in one library, and marks damaged or unreadable copies. On a library page, **More → Fix misplaced items** finds games, add-ons and updates in the wrong library and moves them into the right one, after showing you exactly what will move.
-
-</details>
-
-<details open>
-<summary><b>Convert games</b></summary>
-
-<br>
-
-Open an ISO library, tick games, press **Convert to GOD**. The plan shows where each result goes and how much space it needs before anything is written. Multi-disc games end up in one folder. The same works in reverse, and **Tools** can unpack an ISO or build one from a folder.
-
-</details>
-
-<details open>
-<summary><b>Send games to your console</b></summary>
-
-<br>
-
-Switch on the FTP server in Aurora, then **Console → Add** your Xbox's address and run the **Self-test**. After that, tick games in any library and press **Send to…**. If the game is already on the console you can replace it; its saves are kept.
-
-</details>
-
-<details open>
-<summary><b>Manage the Xbox's hard drive</b></summary>
-
-<br>
-
-Plug the drive into a PC and run the tiny drive agent there ([how](docs/installation.md#4-the-xboxs-external-hard-drive)). In **Xbox drive** RustyBox compares it with your library, shows what is missing, damaged or duplicated, and can mirror, copy, move, tidy and clean up with a preview of every change. Add the console's `Content` folder as **Console content** and RustyBox will leave your saves alone.
-
-</details>
-
-<details open>
-<summary><b>Find and download games</b></summary>
-
-<br>
-
-- **Discover** lists every Xbox 360 game on IGDB with similar games. Add one to **Wanted**, or download it straight away.
-- **Wanted → Setup** takes your Usenet indexers (or imports them from Prowlarr), SABnzbd and, for torrents, qBittorrent. Pick the library finished games go to, and optionally copy them to the Xbox drive and send them to the console.
-- **Torrents** lists your folders of `.torrent` files. Open one, filter, **tick only the games you want**, and only those are downloaded. Zipped discs are unpacked for you. A wanted game can also be searched for *inside* those torrents.
-- Whichever way a game arrives, the chain is the same: **download → unpack → convert to GOD → library → drive → console**, tracked in **Wanted → Activity**.
-
-Details: [Discover](docs/discover.md) · [Wanted](docs/wanted.md) · [Torrents](docs/torrents.md)
-
-</details>
+Already running RustyBox? [Back up the config](docs/installation.md#upgrade-and-rollback) and keep your existing mounts and ports. If switching from a local image, change `pull_policy: never` to `pull_policy: always` for registry pulls. For offline use, [download the Alpha 7 image and checksums](https://github.com/JasonBaron/RustyBox/releases/tag/v0.16.0-alpha.7).
 
 <details>
-<summary><b>Mods, trainers, updates and USB</b></summary>
+<summary>Build locally or use the offline image</summary>
 
-<br>
+Use the Alpha 7 source directory with Docker Engine and the Compose plugin on Linux AMD64. The first build needs internet access. If you have a saved image, [load it](docs/installation.md#load-a-saved-image) and skip the build. For an existing stack follow [upgrade and rollback](docs/installation.md#upgrade-and-rollback).
 
-**Content** installs mods, trainers and homebrew from the public Arisen Studio database, **Updates** finds and installs title updates for the games you own, and **USB** builds Bad Avatar sticks and backs up or formats removable drives. Each shows the plan before it writes anything. Details: [Content and updates](docs/content-and-updates.md) · [USB and extras](docs/usb-and-extras.md).
+```bash
+set -eu
+image=local/rustybox:0.16.0-alpha.7
+revision=$(cat REVISION 2>/dev/null || git rev-parse HEAD 2>/dev/null || echo local)
+docker build --platform linux/amd64 --build-arg "RUSTYBOX_REVISION=$revision" -t "$image" .
+docker compose config --quiet
+docker compose up -d --wait
+docker compose exec -T rustybox rustybox healthcheck
+docker compose exec -T rustybox rustybox --version
+```
 
 </details>
 
-<br>
+1. Open [RustyBox](http://127.0.0.1:8088) on the host. For a remote server, use `ssh -N -L 8088:127.0.0.1:8088 user@docker-host`. Set a login under **Settings → Security** before sharing access. Keep the UI and console FTP private.
+2. Open the Dashboard setup guide. Choose **Xbox only** to skip library setup. To add games, use [RomM API access](docs/installation.md#romm-api) with a read token or [mount a local library read-only](docs/installation.md#local-libraries). RomM needs no shared drive. Allow temporary space for the download, extracted image and GOD output.
+3. Enable FTP in Aurora. Add the Xbox under **Console**, run a read-only scan, and check the console address, title, disc and destination before sending anything. Leave replacement and repair off for a first test.
 
-## 🛡️ Built to be trusted with your collection
+The standalone service keeps settings in `./config`. Keep that folder outside disposable source checkouts when upgrading. For a persistent path, Portainer, upgrades or rollback, see the [deployment guide](docs/installation.md). The [optional full stack](docs/stack.md) includes RomM and profiles for additional services. Its configuration checks do not establish end-to-end compatibility.
 
-- **Plan first.** Every action that writes, converts, transfers or deletes shows a plan with space and file-system checks (FAT32's 4 GiB limit, Xbox file names) and waits for you.
-- **Never overwrites quietly.** Writes go to `.part` files and are renamed on success. Replacing a game keeps saves, add-ons and updates. Tidy never touches the console's `Content` folder.
-- **Offline is not deleted.** A disk or drive that isn't there keeps its list, marked unavailable.
-- **Untrusted input stays untrusted.** Torrent files, zips, indexer feeds and download links are parsed with limits and can never write outside the folders you chose.
-- **Secrets stay on the server.** API keys, drive tokens and passwords are never sent to the browser or shown in messages.
-- **USB safety.** Only removable sticks are offered, and you type the device name back to confirm.
-- **Tested.** Over 200 automated tests, including garbage-in fuzzing and runs against a real qBittorrent. What is simulated and what is real is listed in [Testing](docs/testing.md).
+<details>
+<summary>Try the demo without an Xbox</summary>
 
-<br>
+From the source directory, build or load the local image and run this instead of starting the persistent service. Open [the demo](http://127.0.0.1:18088) and try Games, Console and Jobs. The demo has a separate project and disposable storage. Use only simulated data.
 
-## 📚 Documentation
+```bash
+docker compose -p rustybox-demo -f compose.demo.yaml up -d --wait
+```
 
-| | |
+After testing, run `docker compose -p rustybox-demo -f compose.demo.yaml down`.
+
+</details>
+
+## What I'd like you to test
+
+- **Setup:** Could you get from Docker to a first scan using these instructions? Where did you get stuck?
+- **Console compatibility:** Which mod, dashboard and drive did you use? Did the game appear and launch?
+- **Repeat transfers:** With full readback enabled and saved checksums off, start a fresh second send of the same source. Did it skip every file? If checksums differ, stop and save the redacted job summary before considering a repair.
+- **What next:** Would a combined library and console view, emulator setup, Aurora customization or ROMarr handoff save you the most time? What am I missing?
+
+Reply in the community thread where you found RustyBox. The [feedback template](.github/ISSUE_TEMPLATE/alpha-feedback.md) lists useful details. Remove credentials, IP addresses, personal paths and console identifiers. Report security concerns [privately](SECURITY.md).
+
+[Alpha 5 hardware results](docs/testing.md#alpha-5-repeat-transfers) cover a RomM ZAR and a bonus disc ZIP. Two fresh repeat sends verified all 63 files and uploaded zero game bytes. Both Skyrim Legendary Edition disc 1 and the Alan Wake bonus disc launched successfully in Aurora on my PeerPressure Xbox 360. I’d especially appreciate RGH and JTAG feedback. See the [roadmap](docs/roadmap.md).
+
+## Screenshots
+
+**Games** groups copies by title ID and flags duplicates and multi-disc titles.
+
+![Mock Games library showing ISO and GOD copies, duplicates and disc counts](Images/alpha-games.png)
+
+<details>
+<summary>Dashboard, storage and library status</summary>
+
+![Mock dashboard with library counts, available storage and items needing attention](Images/alpha-dashboard.png)
+
+</details>
+
+## Security and library safeguards
+
+- Login supports Argon2 password hashing and HTTP-only session cookies. Login is optional until configured. The supplied Compose files bind web ports to loopback.
+- The library and archive code checks paths, rejects unsafe links in supported workflows and limits extraction. Local content deletion checks the selected writable copy again before removal.
+- Transfer plans identify the console and destination. Use full readback when integrity matters. Matching sizes alone do not verify file contents.
+- CI runs Trivy on the source, Rust lockfile and built image before publishing. See [scan policy and limitations](SECURITY.md). Review external packages and only use media you are authorized to manage.
+
+## Diagnose transfers
+
+Follow a job with `docker logs --since 15m -f <container>`. RustyBox reports capacity, conversion, verification, retries and recovered bytes. The [recovery diagnostic](docs/transfer-reliability.md#recovery-diagnostic) uses generated data and requires an explicit write flag.
+
+## Customize the sidebar
+
+Use **Settings → Sidebar shortcuts** to show Torrents and choose which optional tools appear in navigation and dashboard shortcuts. Changes apply to the whole server. Hidden pages remain accessible through Quick find. See [navigation](docs/interface.md#navigation).
+
+## Choose a workflow
+
+| Goal | Where to start |
 |---|---|
-| 🚀 [Installation](docs/installation.md) | Docker, first run, the drive agent, updating, backups, building from source |
-| ⚙️ [Configuration](docs/configuration.md) | Environment variables, flags, files, ports, USB access |
-| 🖥️ [The interface](docs/interface.md) | Navigation, quick find, themes, every page |
-| 📚 [Libraries](docs/libraries.md) | Folders, primary folders, scanning, fixing misplaced items |
-| 💽 [Drives and import](docs/drives-and-import.md) | The Xbox hard drive, comparing, mirroring, importing |
-| 🔄 [Conversion](docs/conversion.md) | ISO and Games on Demand, unpacking, checking |
-| 🕹️ [Console](docs/console.md) | FTP to Aurora: scan, send, replace, browse |
-| 🔎 [Wanted](docs/wanted.md) · 🧲 [Torrents](docs/torrents.md) | Usenet and torrent downloads |
-| 🧩 [Content and updates](docs/content-and-updates.md) · 🔌 [USB](docs/usb-and-extras.md) | Mods, trainers, title updates, Bad Avatar |
-| 🧪 [Testing](docs/testing.md) · 🧱 [Xbox formats](docs/xbox-formats.md) · 🗺️ [Plan](docs/plan.md) | For contributors |
+| Use RomM as the library of record | Enable [RomM API mode](docs/console-workflow.md#romm-api-library) for metadata and downloads without a shared disk. Start with **Index ZAR and ISO**. Include ZIP separately. |
+| Use local storage | Mount a library read-only, add its container path in [Libraries](docs/libraries.md), then scan. [Games](docs/interface.md) groups copies by title ID. |
+| Send or repair games | [Console](docs/console-workflow.md) lists disc and source alternatives. GOD copies directly. Supported images and archives convert in temporary storage. Review free space and choose optional Aurora cover transfer. |
+| Recover a transfer | Inspect [Jobs and verification](docs/transfer-reliability.md). Check the destination and retry unfinished work. A folder on the Xbox alone does not establish a checksum match. |
+| Manage trainers and mods | [Content](docs/content-and-updates.md) checks local downloads and scans an online Xbox. Review validation failures, installed paths and available updates. Deleting a writable local copy requires confirmation. |
+| Add emulators or customize Aurora | [Homebrew](docs/content-and-updates.md#emulators-and-romm) supports reviewed app uploads, cartridge transfers from RomM, skins, Omni360, Series360 and AnyLink360 Manager. Dashboard activation and plugin setup stay manual. |
+| Label installed applications | [Application artwork](docs/application-artwork.md) includes 48 offline covers, custom images and verified updates for Aurora and Omni360. |
 
-<br>
+Other tools include [image conversion](docs/conversion.md), [drive management](docs/drives-and-import.md), [title updates](docs/content-and-updates.md#title-updates), [Wanted](docs/wanted.md), [torrents](docs/torrents.md) and [USB tools](docs/usb-and-extras.md). The default stack has no host device access.
 
-<div align="center">
+## Preview limits
 
-## ☕ Enjoying RustyBox?
+- A RomM catalog entry can reference an unavailable file. Review HTTP 404 results at the source. Compressed archives can take time to index.
+- Cartridge batches accept up to 50 files and 128 MiB before and after extraction. Each ZIP must contain one supported cartridge. Check emulator compatibility yourself.
+- Catalog outages can leave cached entries out of date. Review the source, version and destination before installing. RustyBox does not launch downloaded software.
+- See [testing](docs/testing.md) for automation coverage and open hardware checks. Use media you are authorized to manage.
 
-**It's free, open source, and made with a lot of coffee.**<br>
-**If it's earned a place on your server, please consider buying me one. Every single coffee is hugely appreciated and goes straight into the next feature.**
+## Credits and license
 
-<br>
+RustyBox was created by [WB2024](https://github.com/WB2024). This fork builds on [the original RustyBox project](https://github.com/WB2024/RustyBox) and retains its [MIT license and copyright notice](LICENSE). [iso2god-rs](https://github.com/iliazeus/iso2god-rs) and [xdvdfs](https://github.com/antangelo/xdvdfs) provide conversion and filesystem support. The Docker build includes [abgx360](https://github.com/WB2024/X360Forge/tree/fdb0aeac1e81b51051ec130eef617675b9d5475c/x_tool/abgx360-src) as a separate program. See the [distribution checklist](docs/fork-deployment.md#before-public-distribution).
 
-<a href="https://buymeacoffee.com/succinctrecords"><img src="https://img.shields.io/badge/Buy%20Me%20A%20Coffee-Support-yellow?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me A Coffee" height="48"></a>
+RustyBox is independent of Microsoft. Xbox and Xbox 360 are Microsoft trademarks.
 
-⭐ **A star on this repo helps too!** ⭐
-
-</div>
-
-<br>
-
-## ⚖️ Please read
-
-RustyBox is a management tool. **It does not include, download or distribute games, console exploits or copyrighted files.** The Bad Avatar exploit package is supplied by you; the app only helps you put it on a stick. Use it with games you own, in line with the laws where you live. The optional `abgx360` ISO checker (GPL) is built into the Docker image as a separate program and is never linked into RustyBox. Xbox and Xbox 360 are trademarks of Microsoft; this project is not affiliated with or endorsed by Microsoft.
-
-## 🙏 Standing on the shoulders of
-
-[iso2god-rs](https://github.com/iliazeus/iso2god-rs) for ISO to GOD conversion · [xdvdfs](https://github.com/antangelo/xdvdfs) for the Xbox disc file system · [IGDB](https://www.igdb.com) for game information · [Arisen Studio](https://arisen.studio) for the mods database · [axum](https://github.com/tokio-rs/axum), [tokio](https://tokio.rs) and [SQLite](https://www.sqlite.org) for everything underneath · the Xbox 360 homebrew community.
-
-## 📄 License
-
-[MIT](LICENSE) © WB2024
+[Sponsor JasonBaron](https://github.com/sponsors/JasonBaron) · [Buy WB2024 a coffee](https://buymeacoffee.com/succinctrecords)

@@ -12,10 +12,13 @@ export async function render(root, ctx) {
     <div class="card"><div class="row">
       <label class="field grow">Library<select id="ca">${libs.map(opt).join("")}</select></label><span style="padding-top:18px">against</span>
       <label class="field grow">Library<select id="cb">${libs.map(opt).join("")}</select></label>
+      <a id="compare-console" class="btn" href="#console" style="margin-top:18px">Compare first library with console</a>
       <button class="btn primary" id="go" style="margin-top:18px">Compare</button></div></div>
     <div id="out"></div>`;
   if (libs.length > 1) { root.querySelector("#cb").value = (remoteFirst || libs[1]).id; if (remoteFirst && remoteFirst.id === libs[0].id) root.querySelector("#ca").value = libs[1].id; }
   const $ = (s) => root.querySelector(s);
+  $("#ca").onchange = () => { $("#compare-console").href = "#console?library=" + encodeURIComponent($("#ca").value); };
+  $("#ca").onchange();
   $("#go").onclick = () => {
     const A = libs.find((l) => l.id === +$("#ca").value), B = libs.find((l) => l.id === +$("#cb").value);
     if (A.id === B.id) return $("#out").innerHTML = `<div class="notice err">Choose two different libraries.</div>`;

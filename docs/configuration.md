@@ -7,6 +7,11 @@ Most things are set in the web interface (Settings, Wanted → Setup, Console, L
 | Variable | Flag | Default | What it does |
 |---|---|---|---|
 | `RUSTYBOX_BIND` | `--bind` | `0.0.0.0:8080` | Address the web interface listens on (inside the container). |
+| `RUSTYBOX_TLS_BIND` | `--tls-bind` | `0.0.0.0:8443` in image, `off` in Compose | Optional self-signed HTTPS listener. |
+| `RUSTYBOX_ROMM_MODE` | | `mount` | Set `api` to use [RomM downloads](console-workflow.md#romm-api-library) without a shared drive. |
+| `RUSTYBOX_ROMM_URL` / `RUSTYBOX_ROMM_TOKEN` | | unset | Server base URL and read token for platforms and ROMs. |
+| `RUSTYBOX_ROMM_ROOT` | | `/data/library` | Container path for shared-mount mode. |
+| `RUSTYBOX_TEMP_DIR` | | `<config>/conversion-temp` | Writable staging directory. Use a dedicated location outside source libraries. |
 | `RUSTYBOX_CONFIG_DIR` | `--config-dir` | `/config` in Docker, `./config` otherwise | Where settings, the index (`rustybox.db`) and cached covers live. Mount a volume here. |
 | `RUSTYBOX_ROOTS` | `--roots` | `/data:/mnt:/media:/srv` | Folders library paths may be under, separated by `:`. Anything outside is refused. |
 | `RUSTYBOX_PUID` / `RUSTYBOX_PGID` | | not set | Owner and group given to files RustyBox creates (`PUID`/`PGID` also work). |
@@ -25,6 +30,10 @@ Most things are set in the web interface (Settings, Wanted → Setup, Console, L
 | `RUSTYBOX_AGENT_TOKEN` | `--token` | made once, kept in `~/.config/rustybox-agent/token` | The secret RustyBox presents. At least 16 characters. |
 | | `--name` | this computer's name | Name shown in RustyBox. |
 | | `--read-only` | off | Allow reading but never changing anything. |
+
+## Compose variables
+
+`RUSTYBOX_IMAGE` selects the locally built or loaded tag. `RUSTYBOX_CONFIG_PATH` selects the persistent host folder mounted at `/config`. Both are used by Compose. The example listens on `127.0.0.1:8088` and leaves USB devices unmapped.
 
 ## Files in `/config`
 

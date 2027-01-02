@@ -3,8 +3,15 @@
 //!
 //! Everything here is blocking and runs inside jobs or `spawn_blocking`.
 
+pub mod capacity;
+mod checksums;
+pub mod completion;
+pub mod deployment;
 pub mod fake;
 pub mod ftp;
+pub mod index;
+pub mod paths;
+pub mod pipeline;
 pub mod send;
 
 use std::{
@@ -39,6 +46,7 @@ pub struct Console {
     pub aurora_path: String,
     /// How deep to look for title folders under a games folder.
     pub scan_depth: u32,
+    pub transfer: ftp::TransferOptions,
 }
 
 impl Default for Console {
@@ -53,6 +61,7 @@ impl Default for Console {
             game_paths: vec!["Hdd1/Games".into()],
             aurora_path: "Hdd1/Aurora".into(),
             scan_depth: 4,
+            transfer: ftp::TransferOptions::default(),
         }
     }
 }
@@ -68,7 +77,7 @@ impl Console {
     }
 
     pub fn connect(&self) -> Result<Ftp, Error> {
-        Ftp::connect(&self.login())
+        Ftp::connect_with(&self.login(), self.transfer.clone())
     }
 
     /// What the browser may see.
@@ -82,6 +91,7 @@ impl Console {
     }
 
     pub fn validate(mut self) -> Result<Console, Error> {
+        self.transfer.validate()?;
         self.name = self.name.trim().to_string();
         self.host = self.host.trim().to_string();
         self.user = self.user.trim().to_string();
@@ -212,6 +222,25 @@ pub struct ConsoleGame {
     /// What is in it: a number of content folders such as `00007000` (game) or `00000002` (add-on).
     pub content: Vec<String>,
     pub size: u64,
+    #[serde(default)]
+    pub packages: Vec<Package>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Package {
+    #[serde(default)]
+    pub data_parts: Option<usize>,
+    #[serde(default)]
+    pub verified_at_upload: bool,
+    #[serde(default)]
+    pub size_confirmed: bool,
+    pub path: String,
+    pub media_id: String,
+    pub disc: u8,
+    pub discs: u8,
+    pub health: Option<String>,
+    #[serde(default)]
+    pub bytes: u64,
 }
 
 /// Find the title folders under the console's games folders (any folder named by eight hex digits).
@@ -237,9 +266,13 @@ pub fn scan_games(ftp: &mut Ftp, c: &Console, ctl: &Ctl) -> Result<Vec<ConsoleGa
                     let tid = e.name.to_uppercase();
                     let mut content = Vec::new();
                     let mut size = 0u64;
+                    let mut packages = Vec::new();
                     let mut inner = vec![path.clone()];
                     while let Some(d) = inner.pop() {
                         for x in ftp.list(&d)? {
+                            if d == path && !x.is_dir && checksums::reserved(&x.name) {
+                                continue;
+                            }
                             if x.is_dir {
                                 if d == path {
                                     content.push(x.name.clone());
@@ -247,6 +280,73 @@ pub fn scan_games(ftp: &mut Ftp, c: &Console, ctl: &Ctl) -> Result<Vec<ConsoleGa
                                 inner.push(format!("{d}/{}", x.name));
                             } else {
                                 size += x.size;
+                                if x.size <= 1024 * 1024
+                                    && crate::transfer::run::GAME_CONTENT
+                                        .iter()
+                                        .any(|ct| d.ends_with(ct))
+                                    && !x.name.ends_with(".part")
+                                    && !x.name.ends_with(".old")
+                                {
+                                    let package_path = format!("{d}/{}", x.name);
+                                    let mut bytes = Vec::new();
+                                    if ftp
+                                        .read_to(&package_path, 0, &mut bytes, &mut |_| ctl.check())
+                                        .is_ok()
+                                    {
+                                        if let Ok(header) = crate::xbox::stfs::parse(&bytes) {
+                                            let data = if crate::xbox::meta::god_has_data_folder(
+                                                Some(header.content_type),
+                                            ) {
+                                                match ftp.list(&format!("{package_path}.data")) {
+                                                    Ok(entries) => entries,
+                                                    Err(Error::NotFound(_)) => vec![],
+                                                    Err(error) => return Err(error),
+                                                }
+                                            } else {
+                                                vec![]
+                                            };
+                                            let mut sizes = vec![];
+                                            while let Some(part) = data.iter().find(|e| {
+                                                !e.is_dir
+                                                    && e.name.eq_ignore_ascii_case(&format!(
+                                                        "Data{:04}",
+                                                        sizes.len()
+                                                    ))
+                                            }) {
+                                                sizes.push(part.size);
+                                                if sizes.len() > 10000 {
+                                                    break;
+                                                }
+                                            }
+                                            let problems = crate::xbox::meta::god_problem_list(
+                                                x.size,
+                                                Some(header.content_type),
+                                                Some(&sizes),
+                                                crate::xbox::meta::god_parts(
+                                                    &bytes.as_slice(),
+                                                    x.size,
+                                                ),
+                                            );
+                                            let health = if problems.is_empty() {
+                                                None
+                                            } else {
+                                                Some(problems.join("; "))
+                                            };
+                                            let package_bytes = x.size + sizes.iter().sum::<u64>();
+                                            packages.push(Package {
+                                                data_parts: Some(sizes.len()),
+                                                verified_at_upload: false,
+                                                size_confirmed: false,
+                                                path: package_path,
+                                                media_id: header.media_id,
+                                                disc: header.disc_number,
+                                                discs: header.disc_count,
+                                                health,
+                                                bytes: package_bytes,
+                                            });
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -260,6 +360,7 @@ pub fn scan_games(ftp: &mut Ftp, c: &Console, ctl: &Ctl) -> Result<Vec<ConsoleGa
                             path,
                             content,
                             size,
+                            packages,
                         },
                     );
                 } else if depth > 1 {
@@ -291,16 +392,11 @@ pub struct Sent {
     pub files: usize,
     pub skipped: usize,
     pub bytes: u64,
-}
-
-const CHUNK: u64 = 1024 * 1024;
-
-fn join(a: &str, b: &str) -> String {
-    match (a.trim_matches('/').is_empty(), b.is_empty()) {
-        (true, _) => b.to_string(),
-        (false, true) => a.trim_matches('/').to_string(),
-        (false, false) => format!("{}/{b}", a.trim_matches('/')),
-    }
+    pub size_checked: usize,
+    pub checksum_verified: usize,
+    pub reused: usize,
+    pub retries: usize,
+    pub recovered_bytes: u64,
 }
 
 /// Send a file or folder from `src` to `dest` on the console. A file that is already there with
@@ -315,110 +411,7 @@ pub fn send_tree(
     overwrite: bool,
     ctl: &Ctl,
 ) -> Result<Sent, Error> {
-    let tree = src.tree(src_rel)?;
-    let is_file = tree.len() == 1 && tree[0].rel.is_empty();
-    let total: u64 = tree.iter().filter(|e| !e.is_dir).map(|e| e.size).sum();
-    let dest = ftp_path(dest);
-    let mut done = 0u64;
-    let mut out = Sent::default();
-    if !is_file {
-        ftp.mkdir_p(&dest)?;
-        for e in tree.iter().filter(|e| e.is_dir) {
-            ctl.check()?;
-            ftp.mkdir_p(&format!("{dest}/{}", e.rel))?;
-        }
-    }
-    // Look at each destination folder once, not once per file.
-    let mut seen: HashMap<String, HashMap<String, u64>> = HashMap::new();
-    let mut files: Vec<&TreeEntry> = tree.iter().filter(|e| !e.is_dir).collect();
-    files.sort_by(|a, b| a.rel.cmp(&b.rel));
-    for e in files {
-        ctl.check()?;
-        let remote = if is_file {
-            dest.clone()
-        } else {
-            format!("{dest}/{}", e.rel)
-        };
-        let from = if is_file {
-            src_rel.to_string()
-        } else {
-            join(src_rel, &e.rel)
-        };
-        let dir = ftp::parent(&remote);
-        let name = ftp::file_name(&remote).to_string();
-        let have = seen.entry(dir.clone()).or_insert_with(|| {
-            ftp.list(&dir)
-                .map(|l| {
-                    l.into_iter()
-                        .filter(|x| !x.is_dir)
-                        .map(|x| (x.name, x.size))
-                        .collect()
-                })
-                .unwrap_or_default()
-        });
-        if let Some(&sz) = have.get(&name) {
-            if sz == e.size {
-                out.skipped += 1;
-                done += e.size;
-                (ctl.progress)(done as f32 / total.max(1) as f32, &name);
-                continue;
-            }
-            if !overwrite {
-                return Err(Error::coded(
-                    409,
-                    "EXISTS",
-                    format!("{remote} is already on the console with a different size"),
-                ));
-            }
-        }
-        let part = format!("{remote}.part");
-        let result = (|| -> Result<(), Error> {
-            ftp.store_start(&part)?;
-            let mut off = 0u64;
-            while off < e.size {
-                ctl.check()?;
-                let len = CHUNK.min(e.size - off);
-                let data = src.read(&from, off, len)?;
-                if data.len() as u64 != len {
-                    return Err(Error::backend(format!(
-                        "{from} ended early: expected {len} bytes at {off}, got {}",
-                        data.len()
-                    )));
-                }
-                ftp.store_write(&data)?;
-                off += len;
-                (ctl.progress)((done + off) as f32 / total.max(1) as f32, &name);
-            }
-            ftp.store_finish()
-        })();
-        if let Err(err) = result {
-            ftp.store_abort();
-            let _ = ftp.delete_file(&part);
-            return Err(err);
-        }
-        if have.contains_key(&name) {
-            ftp.delete_file(&remote)?;
-        }
-        ftp.rename(&part, &remote)?;
-        // Check it arrived whole before counting it.
-        let size_now = ftp
-            .list(&dir)?
-            .into_iter()
-            .find(|x| x.name == name)
-            .map(|x| x.size);
-        if size_now != Some(e.size) {
-            return Err(Error::backend(format!(
-                "{remote} didn't arrive intact (expected {} bytes, the console shows {size_now:?})",
-                e.size
-            )));
-        }
-        have.insert(name, e.size);
-        done += e.size;
-        out.files += 1;
-        out.bytes += e.size;
-    }
-    (ctl.progress)(1.0, "");
-    Ok(out)
+    deployment::send(ftp, src, src_rel, dest, overwrite, ctl)
 }
 
 /// Everything below a console folder (files and folders), paths relative to it.
@@ -467,7 +460,12 @@ pub fn fetch_tree(
         .stat(&remote)?
         .ok_or_else(|| Error::not_found(format!("{remote} isn't on the console")))?;
     let tree = if st.is_dir {
-        remote_tree(ftp, &remote)?
+        let mut tree = remote_tree(ftp, &remote)?;
+        // The title receipt belongs to this console, never to the source library.
+        if is_title_id(ftp::file_name(&remote)) {
+            tree.retain(|e| e.is_dir || !checksums::reserved(&e.rel));
+        }
+        tree
     } else {
         vec![TreeEntry {
             rel: String::new(),
@@ -533,12 +531,13 @@ pub fn fetch_tree(
 
 // ── Self-test ────────────────────────────────────────────────────────────────
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TestStep {
     pub name: String,
     pub ok: bool,
     pub detail: String,
     pub ms: u64,
+    pub required: bool,
 }
 
 /// Try every kind of FTP operation RustyBox relies on, in a throwaway folder (`RustyBoxTest`, under
@@ -557,6 +556,7 @@ pub fn selftest(c: &Console) -> Vec<TestStep> {
                 name: $name.to_string(),
                 ok,
                 detail: r.unwrap_or_else(|e| e.to_string()),
+                required: true,
                 ms: started.elapsed().as_millis() as u64,
             });
             ok
@@ -568,6 +568,7 @@ pub fn selftest(c: &Console) -> Vec<TestStep> {
                 name: "Connect and log in".into(),
                 ok: true,
                 detail: format!("{}:{}", c.host, c.port),
+                required: true,
                 ms: t0.elapsed().as_millis() as u64,
             });
             f
@@ -577,6 +578,7 @@ pub fn selftest(c: &Console) -> Vec<TestStep> {
                 name: "Connect and log in".into(),
                 ok: false,
                 detail: e.to_string(),
+                required: true,
                 ms: t0.elapsed().as_millis() as u64,
             });
             return steps;
@@ -588,7 +590,11 @@ pub fn selftest(c: &Console) -> Vec<TestStep> {
         .next()
         .unwrap_or("Hdd1")
         .to_string();
-    let dir = format!("/{drive}/RustyBoxTest");
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let dir = format!("/{drive}/RustyBoxTest-{unique:x}");
     step!("List the drives at the top", {
         let l = ftp.list("/")?;
         Ok(l.iter()
@@ -613,7 +619,7 @@ pub fn selftest(c: &Console) -> Vec<TestStep> {
             }
         });
     }
-    let _ = ftp.delete_tree(&dir); // left over from an earlier run
+
     let made = step!("Make folders", {
         ftp.mkdir_p(&format!("{dir}/Sub folder/Deep"))?;
         let st = ftp.stat(&format!("{dir}/Sub folder/Deep"))?;
@@ -677,7 +683,30 @@ pub fn selftest(c: &Console) -> Vec<TestStep> {
                 )))
             }
         });
+        step!("Server-side checksum (XCRC)", {
+            match ftp.remote_crc32(&file)? {
+                Some(crc) if crc == crc32fast::hash(&data) => {
+                    Ok(format!("CRC32 {crc:08X} matches the test data"))
+                }
+                Some(_) => Err(Error::backend("Server checksum differs from the test data")),
+                None => Err(Error::coded(
+                    422,
+                    "FTP_UNSUPPORTED",
+                    "XCRC is optional; verification falls back to size checks or full readback",
+                )),
+            }
+        });
+        if let Some(s) = steps.last_mut() {
+            s.required = false;
+        }
         step!("Read from the middle of a file (REST)", {
+            if !ftp.restart(250_000)? {
+                return Err(Error::coded(
+                    422,
+                    "FTP_UNSUPPORTED",
+                    "REST is optional. Verified partial uploads can still use APPE.",
+                ));
+            }
             let got = ftp.read(&file, 250_000, 1000)?;
             if got == data[250_000..251_000] {
                 Ok("correct bytes".into())
@@ -687,6 +716,9 @@ pub fn selftest(c: &Console) -> Vec<TestStep> {
                 ))
             }
         });
+        if let Some(s) = steps.last_mut() {
+            s.required = false;
+        }
         step!("Resend with a different size is detected", {
             let sz = ftp.stat(&file)?.map(|e| e.size);
             if sz == Some(300_000) {
@@ -695,6 +727,31 @@ pub fn selftest(c: &Console) -> Vec<TestStep> {
                 Err(Error::backend(format!("size {sz:?}")))
             }
         });
+        let append_ok = step!("Append to a partial file (APPE)", {
+            if !ftp.append_start(&file)? {
+                return Err(Error::coded(
+                    422,
+                    "FTP_UNSUPPORTED",
+                    "APPE is optional. Interrupted files will restart.",
+                ));
+            }
+            let suffix = b"RustyBox append check";
+            ftp.store_write(suffix)?;
+            ftp.store_finish()?;
+            let mut got = Vec::new();
+            ftp.read_to(&file, 0, &mut got, &mut |_| Ok(()))?;
+            if got.strip_suffix(suffix.as_slice()) == Some(data.as_slice()) {
+                Ok("Original bytes and appended suffix matched".into())
+            } else {
+                Err(Error::backend("Appended file contents differ"))
+            }
+        });
+        if let Some(s) = steps.last_mut() {
+            s.required = false;
+        }
+        if !append_ok {
+            let _ = ftp.reconnect();
+        }
         step!("Delete a file (DELE)", {
             ftp.delete_file(&file)?;
             if ftp.stat(&file)?.is_none() {
@@ -904,7 +961,7 @@ mod tests {
             ..Default::default()
         };
         let steps = selftest(&c);
-        let failed: Vec<_> = steps.iter().filter(|x| !x.ok).collect();
+        let failed: Vec<_> = steps.iter().filter(|x| x.required && !x.ok).collect();
         assert!(failed.is_empty(), "{failed:?}");
         assert!(steps.len() >= 12);
         assert!(
@@ -928,14 +985,17 @@ mod tests {
             fake::Quirks {
                 dos_list: true,
                 wrong_pasv_ip: false,
+                ..Default::default()
             },
             fake::Quirks {
                 dos_list: false,
                 wrong_pasv_ip: true,
+                ..Default::default()
             },
             fake::Quirks {
                 dos_list: true,
                 wrong_pasv_ip: true,
+                ..Default::default()
             },
         ] {
             let s = fake::start_with(&d.join("srv"), "xbox", "xbox", q).unwrap();
@@ -946,7 +1006,7 @@ mod tests {
                 ..Default::default()
             };
             let steps = selftest(&c);
-            let failed: Vec<_> = steps.iter().filter(|x| !x.ok).collect();
+            let failed: Vec<_> = steps.iter().filter(|x| x.required && !x.ok).collect();
             assert!(failed.is_empty(), "{q:?}: {failed:?}");
         }
         let _ = fs::remove_dir_all(&d);

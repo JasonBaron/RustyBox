@@ -19,7 +19,7 @@ async fn summary(State(st): S) -> ApiResult<Json<Value>> {
         .run(|c| {
             let recent: Vec<String> = {
                 let mut s = c.prepare(
-                    "SELECT upper(title_id) FROM items WHERE kind IN ('iso', 'god') AND title_id IS NOT NULL
+                    "SELECT upper(title_id) FROM items WHERE kind IN ('iso', 'god', 'zar', 'zip') AND title_id IS NOT NULL
                        AND (content_type IS NULL OR content_type IN ('00007000', '00005000', '000D0000', '00004000'))
                      GROUP BY upper(title_id) ORDER BY max(mtime) DESC LIMIT 12",
                 )?;

@@ -30,7 +30,14 @@ pub const KINDS: &[Kind] = &[
         label: "ISO games",
         icon: "💿",
         scanner: scan::Scanner::Iso,
-        blurb: "Xbox 360 disc images (.iso)",
+        blurb: "Xbox 360 disc images (.iso, .xiso)",
+    },
+    Kind {
+        id: "archive",
+        label: "Xbox 360 archives",
+        icon: "📦",
+        scanner: scan::Scanner::Archive,
+        blurb: "Read-only ZAR games and ZIP disc images",
     },
     Kind {
         id: "god",
@@ -38,6 +45,13 @@ pub const KINDS: &[Kind] = &[
         icon: "🎮",
         scanner: scan::Scanner::God,
         blurb: "Games on Demand folders (title ID / content type / container)",
+    },
+    Kind {
+        id: "packages",
+        label: "Xbox 360 packages",
+        icon: "📦",
+        scanner: scan::Scanner::Files,
+        blurb: "Standalone STFS add-ons, Arcade games and content-folder updates",
     },
     Kind {
         id: "mods",
@@ -312,6 +326,15 @@ pub fn create_library(
             "Unknown library kind '{kind_id}'"
         )));
     }
+    if kind_id == "archive"
+        && paths
+            .iter()
+            .any(|(_, p)| p.writable || p.remote.is_some() || !p.role.is_empty())
+    {
+        return Err(Error::validation(
+            "Archive libraries require local, read-only game folders",
+        ));
+    }
     let tx = conn.transaction()?;
     tx.execute(
         "INSERT INTO libraries(name, kind, created) VALUES (?1, ?2, ?3)",
@@ -439,7 +462,13 @@ pub fn add_path(
     canon: &Path,
     p: &NewPath,
 ) -> Result<i64, Error> {
-    get_library(conn, library_id)?;
+    if get_library(conn, library_id)?.kind == "archive"
+        && (p.writable || p.remote.is_some() || !p.role.is_empty())
+    {
+        return Err(Error::validation(
+            "Archive libraries require local, read-only game folders",
+        ));
+    }
     let next: i64 = conn.query_row(
         "SELECT COALESCE(MAX(priority) + 1, 0) FROM library_paths WHERE library_id = ?1",
         [library_id],
@@ -482,6 +511,11 @@ pub fn update_path(
     role: Option<&str>,
 ) -> Result<(), Error> {
     get_path(conn, library_id, path_id)?;
+    if (writable == Some(true) || role.is_some_and(|r| !r.is_empty()))
+        && get_library(conn, library_id)?.kind == "archive"
+    {
+        return Err(Error::validation("Archive libraries are read-only"));
+    }
     if let Some(r) = role {
         conn.execute(
             "UPDATE library_paths SET role = ?1 WHERE id = ?2",
@@ -538,7 +572,11 @@ pub fn get_path(conn: &Connection, library_id: i64, path_id: i64) -> Result<LibP
 
 pub fn stats(conn: &Connection) -> Result<std::collections::HashMap<i64, Stats>, Error> {
     let mut stmt = conn.prepare(
-        "SELECT library_id, count(*), COALESCE(sum(size), 0) FROM items GROUP BY library_id",
+        "SELECT library_id, sum(n), sum(bytes) FROM (
+           SELECT library_id, count(*) AS n, max(size) AS bytes FROM items
+           GROUP BY library_id,path_id,CASE WHEN kind='zip' AND instr(relpath,'/@')>0
+             THEN substr(relpath,1,instr(relpath,'/@')-1) ELSE relpath END
+         ) GROUP BY library_id",
     )?;
     let rows = stmt.query_map([], |r| {
         Ok((
@@ -663,6 +701,7 @@ pub fn get_item(
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Copy {
+    pub writable: bool,
     pub item_id: i64,
     pub library_id: i64,
     pub library_name: String,
@@ -684,6 +723,7 @@ pub struct Game {
     pub name: Option<String>,
     pub copies: Vec<Copy>,
     pub bytes: i64,
+    pub has_archive: bool,
     pub has_iso: bool,
     pub has_god: bool,
     /// The same disc of the same release more than once in one library (e.g. the same ISO on two
@@ -695,10 +735,18 @@ pub struct Game {
 
 /// All games found in ISO and GOD libraries, one row per title ID.
 pub fn games(conn: &Connection, q: &str) -> Result<Vec<Game>, Error> {
+    games_with_catalog(conn, q, Vec::new(), |_| true)
+}
+pub(crate) fn games_with_catalog(
+    conn: &Connection,
+    q: &str,
+    remote: Vec<(Copy, crate::igdb::store::GameMeta)>,
+    include: impl Fn(&Copy) -> bool,
+) -> Result<Vec<Game>, Error> {
     let mut stmt = conn.prepare(
-        "SELECT i.title_id, i.game_name, i.name, i.id, i.library_id, l.name, p.label, p.path, i.relpath, i.kind, i.size, i.available, i.disc, i.discs, i.media_id, i.health
+        "SELECT i.title_id, i.game_name, i.name, i.id, i.library_id, l.name, p.label, p.path, i.relpath, i.kind, i.size, i.available, i.disc, i.discs, i.media_id, i.health, p.writable
          FROM items i JOIN libraries l ON l.id = i.library_id JOIN library_paths p ON p.id = i.path_id
-         WHERE i.title_id IS NOT NULL AND i.kind IN ('iso', 'god')
+         WHERE i.title_id IS NOT NULL AND i.kind IN ('iso', 'god', 'zar', 'zip')
            AND (i.content_type IS NULL OR i.content_type IN ('00007000', '00005000', '000D0000', '00004000'))
          ORDER BY i.title_id, i.disc, i.relpath",
     )?;
@@ -710,6 +758,7 @@ pub fn games(conn: &Connection, q: &str) -> Result<Vec<Game>, Error> {
             r.get::<_, Option<String>>(1)?,
             r.get::<_, String>(2)?,
             Copy {
+                writable: r.get(16)?,
                 item_id: r.get(3)?,
                 library_id: r.get(4)?,
                 library_name: r.get(5)?,
@@ -726,13 +775,27 @@ pub fn games(conn: &Connection, q: &str) -> Result<Vec<Game>, Error> {
         ))
     })?;
     let mut by_title: std::collections::BTreeMap<String, Game> = std::collections::BTreeMap::new();
-    for row in rows {
+    let mut info = crate::igdb::store::all_ok(conn)?;
+    let mut seen_remote = std::collections::HashSet::new();
+    let extra = remote.into_iter().map(|(copy, meta)| {
+        let tid = meta.title_id.clone();
+        let name = meta.name.clone();
+        if seen_remote.insert(tid.clone()) {
+            info.insert(tid.clone(), meta);
+        }
+        Ok((tid, name, String::new(), copy))
+    });
+    for row in extra.chain(rows) {
         let (tid, game_name, _item_name, copy) = row?;
+        if !include(&copy) {
+            continue;
+        }
         let g = by_title.entry(tid.clone()).or_insert_with(|| Game {
             title_id: tid,
             name: None,
             copies: vec![],
             bytes: 0,
+            has_archive: false,
             has_iso: false,
             has_god: false,
             duplicate: false,
@@ -741,13 +804,21 @@ pub fn games(conn: &Connection, q: &str) -> Result<Vec<Game>, Error> {
         if g.name.is_none() {
             g.name = game_name;
         }
-        g.bytes += copy.size;
+        g.has_archive |= matches!(copy.kind.as_str(), "zar" | "zip");
+        if copy.kind != "zip"
+            || !g.copies.iter().any(|c| {
+                c.library_id == copy.library_id
+                    && c.path_label == copy.path_label
+                    && crate::archive::split(&c.relpath).0 == crate::archive::split(&copy.relpath).0
+            })
+        {
+            g.bytes += copy.size;
+        }
         g.has_iso |= copy.kind == "iso";
         g.has_god |= copy.kind == "god";
         g.copies.push(copy);
     }
     let needle = q.trim().to_lowercase();
-    let mut info = crate::igdb::store::all_ok(conn)?;
     let mut out = Vec::new();
     for (tid, mut g) in by_title {
         g.info = info.remove(&tid);
@@ -1017,4 +1088,10 @@ pub fn compare(conn: &Connection, a: i64, b: i64) -> Result<Comparison, Error> {
         }
     }
     Ok(out)
+}
+
+/// Both extensions go through the same Xbox disc parser before conversion.
+pub(crate) fn disc_image_name(name: &str) -> bool {
+    name.rsplit_once('.')
+        .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("iso") || ext.eq_ignore_ascii_case("xiso"))
 }

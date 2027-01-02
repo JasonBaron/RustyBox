@@ -417,15 +417,28 @@ struct GamesQuery {
 
 async fn games(State(st): S, Query(q): Query<GamesQuery>) -> ApiResult<Json<Value>> {
     let needle = q.q.unwrap_or_default();
-    let all = st.db.run(move |c| library::games(c, &needle)).await?;
+    let dir = st.cfg.config_dir.clone();
+    let catalog = super::console::romm::Catalog::load(&dir);
+    let remote = catalog.as_ref().map(|c| c.games()).unwrap_or_default();
+    let all = st
+        .db
+        .run(move |c| {
+            library::games_with_catalog(c, &needle, remote, |copy| {
+                !catalog.as_ref().is_some_and(|c| {
+                    c.supersedes(&copy.library_name, &copy.path_label, copy.writable)
+                })
+            })
+        })
+        .await?;
     let total = all.len();
     let only = q.only.unwrap_or_default();
     let shown: Vec<_> = all
         .into_iter()
         .filter(|g| match only.as_str() {
             "duplicates" => g.duplicate,
-            "iso_only" => g.has_iso && !g.has_god,
-            "god_only" => g.has_god && !g.has_iso,
+            "archives" => g.has_archive,
+            "iso_only" => g.has_iso && !g.has_god && !g.has_archive,
+            "god_only" => g.has_god && !g.has_iso && !g.has_archive,
             "both" => g.has_iso && g.has_god,
             "unknown" => g.name.is_none(),
             _ => true,
@@ -713,6 +726,8 @@ async fn duplicates(State(st): S, UrlPath(id): UrlPath<i64>) -> ApiResult<Json<V
 #[derive(Deserialize)]
 struct RemoveReq {
     item_ids: Vec<i64>,
+    // Modern clients echo the reviewed rows so stale item IDs cannot change the target.
+    reviewed: Option<Value>,
     /// Without this, nothing is removed: the answer says what would be.
     #[serde(default)]
     confirm: bool,
@@ -750,9 +765,16 @@ async fn remove_items(
                 true,
             ));
         }
+        if !item.available {
+            return Err(ApiError::bad(
+                "This copy is unavailable. Rescan before deleting.",
+            ));
+        }
         let rel = item.relpath.trim_matches('/');
         if rel.is_empty()
-            || rel.split('/').any(|c| c == ".." || c.is_empty())
+            || rel
+                .split('/')
+                .any(|c| c == ".." || c == "." || c.is_empty())
             || !["iso", "god"].contains(&item.kind.as_str())
         {
             return Err(ApiError::bad(format!(
@@ -762,6 +784,7 @@ async fn remove_items(
         }
         summary.push(json!({
             "item_id": item.id, "name": item.game_name.clone().unwrap_or_else(|| item.name.clone()), "relpath": item.relpath,
+            "path": crate::transfer::Loc::of(lp).describe(&item.relpath), "path_id": lp.id, "mtime": item.mtime,
             "size": item.size, "folder": if lp.label.is_empty() { lp.path.clone() } else { lp.label.clone() }, "kind": item.kind,
         }));
     }
@@ -769,17 +792,30 @@ async fn remove_items(
     if !req.confirm {
         return Ok(Json(json!({"items": summary, "bytes": bytes})));
     }
+    if req.reviewed.is_some_and(|r| r != json!(summary)) {
+        return Err(ApiError::bad(
+            "The selection changed. Review the files again.",
+        ));
+    }
     let lib = st.db.run(move |c| library::get_library(c, id)).await?;
     let mut resources: Vec<String> = rows
         .iter()
         .map(|(_, lp)| format!("dest:{}", lp.id))
         .collect();
-    resources.dedup();
-    let job = st.jobs.create_queued(
-        "remove",
-        &format!("Remove {} game(s) from {}", rows.len(), lib.name),
-        resources,
+    resources.extend(
+        rows.iter()
+            .map(|(item, lp)| crate::transfer::Loc::of(lp).source_resource(&item.relpath)),
     );
+    resources.sort();
+    resources.dedup();
+    let job = st
+        .jobs
+        .create(
+            "remove",
+            &format!("Remove {} game(s) from {}", rows.len(), lib.name),
+            resources,
+        )
+        .map_err(|j| ApiError::busy(&j))?;
     let job_id = job.id;
     let db = st.db.clone();
     st.jobs.spawn(job, move |job| async move {
@@ -788,14 +824,29 @@ async fn remove_items(
         let n = rows.len();
         for (i, (item, lp)) in rows.into_iter().enumerate() {
             if job.is_cancelled() {
-                return Ok(());
+                break;
             }
             job.step(format!("{} of {n}: {}", i + 1, item.name));
             job.progress(i as f32 / n as f32 * 100.0);
             let loc = crate::transfer::Loc::of(&lp);
             let rel = item.relpath.trim_matches('/').to_string();
             let kind = item.kind.clone();
+            let size = item.size;
             let res = tokio::task::spawn_blocking(move || -> Result<Option<String>, Error> {
+                let stat = loc
+                    .stat(&rel)?
+                    .ok_or_else(|| Error::conflict("Copy no longer exists"))?;
+                if stat.is_dir != (kind == "god") || (kind == "iso" && stat.size != size as u64) {
+                    return Err(Error::conflict(
+                        "The file type or size changed. Rescan before deleting.",
+                    ));
+                }
+                if let crate::transfer::Loc::Local(root) = &loc {
+                    let actual = crate::fsops::contained(root, &rel)?;
+                    if actual != std::fs::canonicalize(root)?.join(&rel) {
+                        return Err(Error::conflict("Refusing to delete a linked copy"));
+                    }
+                }
                 if kind == "god" {
                     // Only the game itself: saves, add-ons and title updates kept in the same
                     // title folder are somebody's data and stay.
@@ -845,6 +896,9 @@ async fn remove_items(
             Ok(())
         })
         .await?;
+        if job.is_cancelled() {
+            return Ok(());
+        }
         job.step("Updating the library");
         library::scan::scan_library(db, job.clone(), lib).await?;
         job.result("remove", json!({"done": done, "failed": failed.len()}));

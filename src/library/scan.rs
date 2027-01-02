@@ -29,6 +29,7 @@ use crate::{
 pub enum Scanner {
     /// Every `.iso` file is an item.
     Iso,
+    Archive,
     /// Every Games on Demand title folder (`<TitleID>/<content type>/...`) is an item.
     God,
     /// Every file is an item.
@@ -69,6 +70,7 @@ impl Scanner {
     pub fn as_str(self) -> &'static str {
         match self {
             Scanner::Iso => "iso",
+            Scanner::Archive => "archive",
             Scanner::God => "god",
             Scanner::Files => "files",
         }
@@ -149,6 +151,20 @@ pub fn walk(root: &Path, w: &Walk) -> io::Result<(Vec<Found>, usize)> {
     let mut out = Vec::new();
     let mut skipped = 0;
     visit(root, "", 0, w, &mut out, &mut skipped)?;
+    if w.scanner == Scanner::Archive {
+        let mut expanded = Vec::new();
+        for entry in out {
+            if (w.cancelled)() {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            if entry.kind == "zip" {
+                expanded.extend(crate::archive::scan_zip(root, entry))
+            } else {
+                expanded.push(entry)
+            }
+        }
+        out = expanded;
+    }
     Ok((out, skipped))
 }
 
@@ -204,6 +220,9 @@ fn visit(
             continue;
         }
         // Files (a symlink to a file counts; a symlink to a folder is not followed, to avoid loops).
+        if w.scanner == Scanner::Archive && (ft.is_symlink() || e.file_name().to_str().is_none()) {
+            continue;
+        }
         let m = if ft.is_symlink() {
             fs::metadata(e.path())
         } else {
@@ -216,9 +235,18 @@ fn visit(
             continue;
         }
         let item = match w.scanner {
-            Scanner::Iso if fname.to_lowercase().ends_with(".iso") => Some(Found {
+            Scanner::Archive => crate::archive::kind(&fname).map(|kind| Found {
                 relpath,
-                name: fname[..fname.len() - 4].to_string(),
+                name: fname,
+                kind: kind.into(),
+                size: m.len(),
+                mtime: mtime_of(&m),
+                title_id: None,
+                meta: MetaState::Keep,
+            }),
+            Scanner::Iso if super::disc_image_name(&fname) => Some(Found {
+                relpath,
+                name: fname.rsplit_once('.').unwrap().0.to_owned(),
                 kind: "iso".into(),
                 size: m.len(),
                 mtime: mtime_of(&m),
@@ -285,6 +313,10 @@ pub fn enrich(
         if (w.cancelled)() {
             return Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"));
         }
+        if matches!(f.meta, MetaState::Failed(_)) {
+            read += 1;
+            continue;
+        }
         if existing
             .get(&f.relpath)
             .is_some_and(|e| e.meta_ok && e.size == f.size as i64 && e.mtime == f.mtime)
@@ -293,6 +325,9 @@ pub fn enrich(
         }
         let full = root.join(&f.relpath);
         let result = match scanner {
+            Scanner::Archive => {
+                crate::archive::metadata(root, &f.relpath, w.cancelled).map_err(|e| e.to_string())
+            }
             Scanner::Iso => meta::read_iso_file(&full),
             Scanner::God => meta::read_god_dir(&full),
             Scanner::Files => continue,
@@ -518,7 +553,7 @@ pub async fn scan_library(db: Db, job: Arc<Job>, lib: Library) -> Result<(), Err
                 )?;
                 let j2 = j.clone();
                 let reading = |n: usize| {
-                    if n.is_multiple_of(10) {
+                    if scanner == Scanner::Archive || n.is_multiple_of(10) {
                         j2.step(format!("Reading game headers… {n}"));
                     }
                 };
@@ -550,10 +585,28 @@ pub async fn scan_library(db: Db, job: Arc<Job>, lib: Library) -> Result<(), Err
                 continue;
             }
         };
+        if job.is_cancelled() {
+            return Ok(());
+        }
         let unreadable = found
             .iter()
             .filter(|f| matches!(f.meta, MetaState::Failed(_)))
             .count();
+        if scanner == Scanner::Archive {
+            eprintln!(
+                "{}",
+                json!({"event":"archive_scan","library":lib.id,"items":found.len(),"unreadable":unreadable,"headers_read":headers_read})
+            );
+            for f in found
+                .iter()
+                .filter(|f| matches!(f.meta, MetaState::Failed(_)))
+                .take(20)
+            {
+                if let MetaState::Failed(reason) = &f.meta {
+                    job.log(format!("Could not index {}. {reason}", f.relpath));
+                }
+            }
+        }
         if headers_read > 0 {
             job.log(format!(
                 "Read {headers_read} game header(s){}",

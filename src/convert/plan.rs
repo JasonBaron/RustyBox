@@ -46,7 +46,7 @@ impl Op {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ItemRef {
     pub library_id: i64,
     pub item_id: i64,

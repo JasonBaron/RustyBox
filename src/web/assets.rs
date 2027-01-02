@@ -9,7 +9,7 @@ use rust_embed::RustEmbed;
 
 #[derive(RustEmbed)]
 #[folder = "web/"]
-struct Assets;
+pub(super) struct Assets;
 
 fn serve(path: &str, req: &HeaderMap) -> Response {
     let Some(file) = Assets::get(path) else {
@@ -47,6 +47,7 @@ fn mime_for(path: &str) -> &'static str {
         "js" | "mjs" => "text/javascript; charset=utf-8",
         "svg" => "image/svg+xml",
         "png" => "image/png",
+        "webp" => "image/webp",
         "json" => "application/json",
         _ => "application/octet-stream",
     }

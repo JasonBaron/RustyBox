@@ -102,6 +102,26 @@ fn parse_json(bytes: &[u8]) -> Result<Value, Error> {
         .map_err(|e| Error::backend(format!("The database file isn't valid JSON: {e}")))
 }
 
+// Arisen's shared categories often list only PlayStation region codes.
+// Fallbacks for Xbox mods from data/gamelist_xbox360.csv, never install paths.
+fn mod_title_id(category: &str) -> Option<String> {
+    let id = match category {
+        "gta4" => "545407F2",
+        "gta5" => "545408A7",
+        "tesvs" => "425307E6",
+        "codmw2" => "41560817",
+        "codmw3" => "415608CB",
+        "codghosts" => "415608FC",
+        "codwaw" => "4156081C",
+        "codbo" => "41560855",
+        "codbo2" => "415608C3",
+        "codbo3" => "4156091D",
+        "codaw" => "41560914",
+        _ => return None,
+    };
+    Some(id.to_owned())
+}
+
 /// Everything parsed out of the cached files.
 fn parse_all(dir: &Path) -> Vec<Item> {
     let read = |name: &str| {
@@ -147,7 +167,13 @@ fn parse_all(dir: &Path) -> Vec<Item> {
                 if is_title_id(&region) {
                     Some(region.to_uppercase())
                 } else {
-                    cat_tid.get(&category).cloned()
+                    cat_tid.get(&category).cloned().or_else(|| {
+                        if kind == "mods" {
+                            mod_title_id(&category)
+                        } else {
+                            None
+                        }
+                    })
                 }
             };
             out.push(Item {
@@ -181,6 +207,8 @@ fn parse_all(dir: &Path) -> Vec<Item> {
             let tid = s(x, "TitleId").to_uppercase();
             let game = cat.name(&tid, None).map(String::from);
             for (i, f) in files_of(x).into_iter().enumerate() {
+                let detail = x.get("Trainers").and_then(|v| v.get(i)).unwrap_or(x);
+                let description = s(detail, "Description");
                 out.push(Item {
                     id: format!("trainers:{tid}:{i}"),
                     kind: "trainers".into(),
@@ -190,9 +218,13 @@ fn parse_all(dir: &Path) -> Vec<Item> {
                     title_id: Some(tid.clone()),
                     game: game.clone(),
                     version: f.version.clone(),
-                    author: String::new(),
-                    mode: String::new(),
-                    description: s(x, "Description"),
+                    author: s(detail, "CreatedBy"),
+                    mode: s(detail, "Type"),
+                    description: if description.trim().is_empty() {
+                        s(x, "Description")
+                    } else {
+                        description
+                    },
                     files: vec![f],
                     cheats: vec![],
                 });
@@ -328,10 +360,13 @@ impl Db {
 
     fn get_bytes(&self, path: &str) -> Result<Vec<u8>, Error> {
         let url = format!("{}/{path}", self.base);
-        let r = Self::agent()
-            .get(&url)
-            .call()
-            .map_err(|e| Error::backend(format!("Couldn't fetch {url}: {e}")))?;
+        let agent = Self::agent();
+        let r=agent.get(&url).call().or_else(|error|{
+            if matches!(error,ureq::Error::Transport(_)){
+                std::thread::sleep(Duration::from_millis(500));
+                agent.get(&url).call()
+            }else{Err(error)}
+        }).map_err(|e| Error::backend(format!("Arisen refresh failed for {path} ({e}). Kept the previous catalog. Local checks still work.")))?;
         let mut b = Vec::new();
         r.into_reader()
             .take(64 * 1024 * 1024)
@@ -351,6 +386,9 @@ impl Db {
             ("game-cheats.json", "data/xbox360/game-cheats.json"),
             ("game-saves.json", "data/game-saves.json"),
         ];
+        // Never publish a partial network refresh. The current catalog stays usable
+        // until all six JSON files and the patch archive have been read.
+        let mut pending = Vec::new();
         let n = files.len() + 1;
         for (i, (local, remote)) in files.iter().enumerate() {
             ctl.check()?;
@@ -360,14 +398,31 @@ impl Db {
             } else {
                 self.get_bytes(remote)?
             };
-            parse_json(&bytes)?; // never keep a file that isn't valid
-            let tmp = self.dir.join(format!("{local}.part"));
-            std::fs::write(&tmp, &bytes)?;
-            std::fs::rename(&tmp, self.dir.join(local))?;
+            let parsed = parse_json(&bytes)?;
+            let keys: &[&str] = match *local {
+                "categories.json" => &["Categories"],
+                "trainers.json" => &["Library", "Trainers"],
+                "game-saves.json" => &["GameSaves", "Library"],
+                "game-cheats.json" => &["GameCheats", "Library", "Cheats"],
+                "homebrew.json" => &["Library", "Homebrew"],
+                _ => &["Library", "Mods"],
+            };
+            if !keys
+                .iter()
+                .any(|k| parsed.get(k).is_some_and(Value::is_array))
+            {
+                return Err(Error::validation(format!(
+                    "Unexpected Arisen data in {local}. Kept the previous catalog."
+                )));
+            }
+            pending.push((local, bytes));
         }
         ctl.check()?;
         (ctl.progress)(files.len() as f32 / n as f32, "Fetching patches");
-        let pdir = self.dir.join("patches");
+        let pdir = self.dir.join("patches.pending");
+        if pdir.exists() {
+            std::fs::remove_dir_all(&pdir)?;
+        }
         let zip_bytes = if self.mock {
             None
         } else {
@@ -376,10 +431,10 @@ impl Db {
         if let Some(zb) = zip_bytes {
             let mut z = zip::ZipArchive::new(std::io::Cursor::new(zb))
                 .map_err(|e| Error::backend(format!("The patches archive is damaged: {e}")))?;
-            let _ = std::fs::remove_dir_all(&pdir);
+            let mut remaining = 64 * 1024 * 1024u64;
             std::fs::create_dir_all(&pdir)?;
             for i in 0..z.len() {
-                let mut f = z.by_index(i).map_err(|e| Error::backend(e.to_string()))?;
+                let f = z.by_index(i).map_err(|e| Error::backend(e.to_string()))?;
                 let Some(name) = f
                     .enclosed_name()
                     .and_then(|p| p.file_name().map(|n| n.to_owned()))
@@ -388,7 +443,11 @@ impl Db {
                 };
                 if f.is_file() && name.to_string_lossy().ends_with(".patch.toml") {
                     let mut data = Vec::new();
-                    f.read_to_end(&mut data)?;
+                    ctl.check()?;
+                    f.take(remaining + 1).read_to_end(&mut data)?;
+                    remaining = remaining
+                        .checked_sub(data.len() as u64)
+                        .ok_or_else(|| Error::validation("Oversized patches archive"))?;
                     std::fs::write(pdir.join(name), data)?;
                 }
             }
@@ -398,6 +457,27 @@ impl Db {
                 pdir.join("4D530805 - Alan Wake.patch.toml"),
                 "title_name = \"Alan Wake\"\ntitle_id = \"4D530805\"\n\n[[patch]]\n    name = \"Unlock FPS\"\n    is_enabled = false\n",
             )?;
+        }
+        ctl.check()?;
+        if std::fs::read_dir(&pdir)?.next().is_none() {
+            return Err(Error::validation(
+                "Empty patch archive. Kept the previous catalog.",
+            ));
+        }
+        for (local, bytes) in pending {
+            crate::fsops::write_private(&self.dir.join(local), &bytes)?;
+        }
+        let current = self.dir.join("patches");
+        let previous = self.dir.join("patches.previous");
+        if current.exists() {
+            if previous.exists() {
+                std::fs::remove_dir_all(&previous)?;
+            }
+            std::fs::rename(&current, &previous)?;
+        }
+        if let Err(e) = std::fs::rename(pdir, &current) {
+            let _ = std::fs::rename(previous, current);
+            return Err(e.into());
         }
         *self.items.write().unwrap_or_else(|e| e.into_inner()) = None;
         let count = self.items().len();
@@ -510,6 +590,9 @@ fn mock_zip(name: &str) -> Result<Vec<u8>, Error> {
         };
         z.start_file(inner, o)
             .map_err(|e| Error::backend(e.to_string()))?;
+        if inner.ends_with(".xex") {
+            z.write_all(b"XEX2")?;
+        }
         z.write_all(b"pretend file contents")?;
         z.finish().map_err(|e| Error::backend(e.to_string()))?;
     }
@@ -530,6 +613,12 @@ pub fn search<'a>(
         .filter(|i| {
             q.is_empty()
                 || i.name.to_lowercase().contains(&q)
+                || i.author.to_lowercase().contains(&q)
+                || i.description.to_lowercase().contains(&q)
+                || i.mode.to_lowercase().contains(&q)
+                || i.cheats
+                    .iter()
+                    .any(|label| label.to_lowercase().contains(&q))
                 || i.game
                     .as_deref()
                     .is_some_and(|g| g.to_lowercase().contains(&q))

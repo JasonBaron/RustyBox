@@ -4,7 +4,7 @@ import { chooseFolder } from "../picker.js";
 export const title = "Libraries";
 
 const SECTIONS = [
-  ["Games", "Disc images and Games on Demand folders", ["iso", "god"]],
+  ["Games", "Disc images, GOD folders and read-only archives", ["iso", "god", "archive"]],
   ["Add-ons, updates and saves", "Things that go with games", ["dlc", "patches", "saves", "cheats"]],
   ["Tools and extras", "Mods, trainers, homebrew and emulators", ["mods", "trainers", "homebrew", "emulators"]],
   ["Other", "Anything else you keep together", []],
@@ -38,15 +38,19 @@ export async function render(root, ctx) {
     c.onclick = go;
     c.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } };
   });
-  root.querySelector("#new").onclick = () => newLibrary(kinds, (id) => (location.hash = `library/${id}`));
+  const setup = ctx.params.get("setup") === "local";
+  const create = () => newLibrary(kinds, (id) => (location.hash = `library/${id}`), setup);
+  root.querySelector("#new").onclick = create;
+  if (setup && root.isConnected) create();
 }
 
-function newLibrary(kinds, done) {
+function newLibrary(kinds, done, setup) {
   const paths = [];
   const modal = el(`
     <div class="modal-bg"><div class="modal">
       <header>New library</header>
       <div class="body" style="display:flex;flex-direction:column;gap:12px;padding-top:14px">
+        ${setup ? `<div class="notice">Set <code>RUSTYBOX_GAMES_PATH</code> to an existing host folder and start Compose with both <code>compose.yaml</code> and <code>compose.local.yaml</code>. In Portainer, mount the folder at <code>/data/games</code> read-only. Choose <b>Add folder → On this server</b> and select the matching folder inside the container.</div>` : ""}
         <label class="field">Name<input type="text" id="nl-name" placeholder="e.g. ISO games"></label>
         <label class="field">Type<select id="nl-kind">${kinds.map((k) => `<option value="${k.id}">${k.icon} ${esc(k.label)} — ${esc(k.blurb)}</option>`).join("")}</select></label>
         <div><div class="muted" style="margin-bottom:6px">Folders (add as many as you like, from any disk)</div>
@@ -58,15 +62,19 @@ function newLibrary(kinds, done) {
   document.body.append(modal);
   const q = (s) => modal.querySelector(s);
   const draw = () => {
+    const archives = q("#nl-kind").value === "archive";
+    if (archives) paths.forEach(p => p.writable = false);
     q("#nl-paths").innerHTML = paths.map((p, i) => `<div class="row" style="margin-bottom:6px"><span class="mono grow">${p.remote ? "🖥 " + esc(p.label) + " (" + esc(p.remote.url) + ")" : esc(p.path)}</span>
-      <label class="check"><input type="checkbox" data-i="${i}" ${p.writable ? "checked" : ""}> writable</label><button class="btn small" data-rm="${i}">✕</button></div>`).join("");
+      <label class="check"><input type="checkbox" ${archives ? "disabled" : ""} data-i="${i}" ${p.writable ? "checked" : ""}> writable</label><button class="btn small" data-rm="${i}">✕</button></div>`).join("");
     q("#nl-paths").querySelectorAll("input[data-i]").forEach((c) => (c.onchange = () => (paths[c.dataset.i].writable = c.checked)));
     q("#nl-paths").querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => { paths.splice(+b.dataset.rm, 1); draw(); }));
   };
+  q("#nl-kind").onchange = draw;
   q("#nl-add").onclick = async () => { const p = await chooseFolder(); if (p) { paths.push(p); draw(); } };
   q("#nl-cancel").onclick = () => modal.remove();
   q("#nl-ok").onclick = async () => {
     try {
+      if (setup && !paths.length) throw new Error("Add a folder before creating this library.");
       const r = await api("/api/libraries", { body: { name: q("#nl-name").value, kind: q("#nl-kind").value, paths } });
       modal.remove();
       toast("Library created", "ok");

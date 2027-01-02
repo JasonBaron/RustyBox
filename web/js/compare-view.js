@@ -1,6 +1,7 @@
 // The comparison of two libraries, shared by the Compare page and the Xbox drive page: what is in
 // both, what is only in one, damaged copies and duplicates, with copy / move / replace / delete.
 import { api, el, esc, fmtBytes, toast } from "./util.js";
+import { openConvert } from "./convert.js";
 import { openSend } from "./import.js";
 
 const plural = (n, w, many = w + "s") => `${n} ${n === 1 ? w : many}`;
@@ -17,14 +18,17 @@ export async function removeDialog(lib, itemIds, ctx, why = "") {
   try { plan = await api(`/api/libraries/${lib.id}/items/remove`, { body: { item_ids: itemIds } }); } catch (e) { toast(e.message, "err"); return false; }
   return new Promise((resolve) => {
     const modal = el(`<div class="modal-bg"><div class="modal"><header>Delete from ${esc(lib.name)}?</header><div class="body" style="padding-top:14px">
-      <div class="notice err">This <b>deletes</b> ${plural(plan.items.length, "game")} from ${esc(lib.name)} (${fmtBytes(plan.bytes)}). It can't be undone.${why ? " " + esc(why) : ""}</div>
-      <table style="margin-top:10px"><tbody>${plan.items.map((i) => `<tr><td>${esc(i.name)}<div class="mono muted">${esc(i.relpath)}</div></td><td class="num">${fmtBytes(i.size)}</td></tr>`).join("")}</tbody></table></div>
-      <footer><button class="btn" id="rm-no">Cancel</button><button class="btn danger" id="rm-yes">Delete ${plural(plan.items.length, "game")}</button></footer></div></div>`);
+      <div class="notice err">Permanently delete ${plural(plan.items.length, "library copy", "library copies")} from ${esc(lib.name)} (${fmtBytes(plan.bytes)} indexed).${why ? " " + esc(why) : ""}</div>
+      ${plan.items.some(i => i.kind === "god") ? "<p><b>GOD folders include all game discs in that folder.</b> Saves, add-ons and title updates are kept.</p>" : ""}
+      <table style="margin-top:10px"><tbody>${plan.items.map((i) => `<tr><td>${esc(i.name)} <span class="badge">${esc(i.kind.toUpperCase())}</span><div class="mono muted" style="overflow-wrap:anywhere">${esc(i.path || i.relpath)}</div></td><td class="num">${fmtBytes(i.size)}</td></tr>`).join("")}</tbody></table></div>
+      <footer><button class="btn" id="rm-no">Cancel</button><button class="btn danger" id="rm-yes">Delete ${plural(plan.items.length, "copy", "copies")}</button></footer></div></div>`);
     document.body.append(modal);
     modal.querySelector("#rm-no").onclick = () => { modal.remove(); resolve(false); };
-    modal.querySelector("#rm-yes").onclick = async () => {
-      try { const { job } = await api(`/api/libraries/${lib.id}/items/remove`, { body: { item_ids: itemIds, confirm: true } }); modal.remove(); ctx.openJob(job); resolve(true); }
-      catch (e) { toast(e.message, "err"); }
+    const confirmDelete = modal.querySelector("#rm-yes"), cancel = modal.querySelector("#rm-no");
+    confirmDelete.onclick = async () => {
+      confirmDelete.disabled = cancel.disabled = true;
+      try { const { job } = await api(`/api/libraries/${lib.id}/items/remove`, { body: { item_ids: itemIds, confirm: true, reviewed: plan.items } }); modal.remove(); ctx.openJob(job); resolve(true); }
+      catch (e) { confirmDelete.disabled = cancel.disabled = false; toast(e.message, "err"); }
     };
   });
 }
@@ -86,6 +90,7 @@ export async function compareView(out, { A, B, bPathId, ctx, onChange }) {
     [c, dupA, dupB] = await Promise.all([api(`/api/compare?a=${A.id}&b=${B.id}`), api(`/api/libraries/${A.id}/duplicates`).catch(() => ({ groups: [] })), api(`/api/libraries/${B.id}/duplicates`).catch(() => ({ groups: [] }))]);
   } catch (e) { out.innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return; }
   const bDest = target(B, bPathId), aDest = target(A);
+  const toIso = {a: A.kind === "god" && B.kind === "iso", b: B.kind === "god" && A.kind === "iso"};
   const damaged = c.both.filter((m) => bad(m.b)), damagedOnly = c.only_b.filter((m) => bad(m.b));
   const fixable = damaged.filter((m) => firstOk(m, "a") && !bad(m.a));
   const missingBytes = c.only_a.reduce((n, m) => n + bytes(m.a), 0);
@@ -101,19 +106,20 @@ export async function compareView(out, { A, B, bPathId, ctx, onChange }) {
 
   out.innerHTML = `
     <div class="row" style="margin:6px 0 12px;flex-wrap:wrap"><span class="badge ok">${c.both.length} in both</span><span class="badge accent">${c.only_a.length} only in ${esc(A.name)}</span><span class="badge accent">${c.only_b.length} only in ${esc(B.name)}</span>${damaged.length ? `<span class="badge err">${damaged.length} damaged in ${esc(B.name)}</span>` : ""}<div class="grow"></div>
-      ${btn("mirror", `Mirror ${esc(A.name)} onto ${esc(B.name)}…`, "primary", !!bDest && (c.only_a.length || c.only_b.length || fixable.length))}</div>
+      ${toIso.a ? "" : btn("mirror", `Mirror ${esc(A.name)} onto ${esc(B.name)}…`, "primary", !!bDest && (c.only_a.length || c.only_b.length || fixable.length))}</div>
+    ${toIso.a || toIso.b ? '<div class="notice">GOD folders need conversion to ISO. Review the output folder before starting. The original GOD files are kept.</div>' : ""}
     ${dupBtn(dupA, A, "a")}${dupBtn(dupB, B, "b")}
     ${damaged.length ? `<div class="card"><div class="row"><h2 class="grow" style="margin:0">Damaged in ${esc(B.name)} <span class="muted">(${damaged.length})</span></h2>
-      ${btn("replace", `Replace from ${esc(A.name)}…`, "primary", !!bDest)}${btn("del-b-damaged", "Delete…", "danger", !!bDest)}</div>
+      ${toIso.a ? "" : btn("replace", `Replace from ${esc(A.name)}…`, "primary", !!bDest)}${btn("del-b-damaged", "Delete…", "danger", !!bDest)}</div>
       ${fixable.length < damaged.length ? `<div class="notice warn" style="margin-top:8px">${damaged.length - fixable.length} of these have no good copy in ${esc(A.name)}, so they can't be replaced from it.</div>` : ""}${table(damaged, "damaged", (m) => m.b)}</div>` : ""}
     <div class="card"><div class="row"><h2 class="grow" style="margin:0">Only in ${esc(A.name)} <span class="muted">(${c.only_a.length}${missingBytes ? ", " + fmtBytes(missingBytes) : ""})</span></h2>
-      ${btn("only-a-copy", `Copy to ${esc(B.name)}…`, "primary", !!bDest)}${btn("only-a-move", "Move…", "", !!bDest)}${btn("only-a-del", "Delete…", "danger")}</div>
+      ${btn("only-a-copy", toIso.a ? "Convert to ISO…" : `Copy to ${esc(B.name)}…`, "primary", !!bDest)}${toIso.a ? "" : btn("only-a-move", "Move…", "", !!bDest)}${btn("only-a-del", "Delete…", "danger")}</div>
       ${missingBytes > bFree && bFree ? `<div class="notice warn" style="margin-top:8px">Everything missing is ${fmtBytes(missingBytes)} but ${esc(B.name)} has ${fmtBytes(bFree)} free: pick which to copy.</div>` : ""}${table(c.only_a, "only-a", (m) => m.a)}</div>
     <div class="card"><div class="row"><h2 class="grow" style="margin:0">Only in ${esc(B.name)} <span class="muted">(${c.only_b.length})</span></h2>
-      ${btn("only-b-copy", `Copy to ${esc(A.name)}…`, "primary", !!aDest)}${btn("only-b-move", "Move…", "", !!aDest)}${btn("only-b-del", "Delete…", "danger", !!bDest)}</div>
+      ${btn("only-b-copy", toIso.b ? "Convert to ISO…" : `Copy to ${esc(A.name)}…`, "primary", !!aDest)}${toIso.b ? "" : btn("only-b-move", "Move…", "", !!aDest)}${btn("only-b-del", "Delete…", "danger", !!bDest)}</div>
       ${damagedOnly.length ? `<div class="notice warn" style="margin-top:8px">${damagedOnly.length} of these are damaged and ${esc(A.name)} doesn't have a good copy: delete them and get a fresh one.</div>` : ""}${table(c.only_b, "only-b", (m) => m.b)}</div>
     <div class="card"><div class="row"><h2 class="grow" style="margin:0">In both <span class="muted">(${c.both.length})</span></h2>
-      ${btn("both-replace-b", `Replace ${esc(B.name)}'s copy…`, "", !!bDest)}${btn("both-replace-a", `Replace ${esc(A.name)}'s copy…`, "", !!aDest)}${btn("both-del-b", `Delete from ${esc(B.name)}…`, "danger", !!bDest)}${btn("both-del-a", `Delete from ${esc(A.name)}…`, "danger")}</div>
+      ${toIso.a ? "" : btn("both-replace-b", `Replace ${esc(B.name)}'s copy…`, "", !!bDest)}${toIso.b ? "" : btn("both-replace-a", `Replace ${esc(A.name)}'s copy…`, "", !!aDest)}${btn("both-del-b", `Delete from ${esc(B.name)}…`, "danger", !!bDest)}${btn("both-del-a", `Delete from ${esc(A.name)}…`, "danger")}</div>
       ${differ.length ? `<div class="notice" style="margin-top:8px">${differ.length} of these are in differently named folders on the two sides. Tidy both so they match.</div>` : ""}${table(c.both, "both", (m) => m.a.concat(m.b))}</div>`;
 
   const lists = { damaged, "only-a": c.only_a, "only-b": c.only_b, both: c.both };
@@ -122,7 +128,13 @@ export async function compareView(out, { A, B, bPathId, ctx, onChange }) {
   const send = (picked, from, to, toPath, mode, replace, label) => {
     const items = picked.map((m) => firstOk(m, from)).filter(Boolean).map((x) => ({ library_id: x.library_id, item_id: x.item_id }));
     if (!items.length) return toast("Those games aren't reachable right now", "err");
-    openSend({ items, title: `${label} — ${plural(picked.length, "game")}`, defaultDest: { libraryId: to.id, pathId: toPath.id }, mode, replace, onStarted: ctx.openJob });
+    const defaultDest = { libraryId: to.id, pathId: toPath.id };
+    if (toIso[from]) {
+      if (picked.some((m) => m.discs > 1)) return toast("Select single-disc games only. A multi-disc GOD folder needs separate disc images.", "err");
+      return openConvert({op: "god_to_iso", items, defaultDest, title: `Convert to ISO · ${plural(items.length, "game")}`, onStarted: ctx.openJob})
+        .catch((e) => toast(e.message, "err"));
+    }
+    openSend({ items, title: `${label} · ${plural(items.length, "game")}`, defaultDest, mode, replace, onStarted: ctx.openJob });
   };
   const del = (picked, lib, from) => removeDialog(lib, picked.flatMap((m) => (m[from] || []).map((x) => x.item_id)), ctx);
   const acts = {

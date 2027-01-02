@@ -1,3 +1,4 @@
+import { removeDialog } from "../compare-view.js";
 import { api, el, esc, fmtBytes, toast } from "../util.js";
 
 export const title = "Games";
@@ -5,9 +6,10 @@ export const title = "Games";
 const FILTERS = [
   ["", "All", () => true],
   ["duplicates", "Duplicates", (g) => g.duplicate],
+  ["archives", "ZAR or ZIP", (g) => g.has_archive],
   ["both", "ISO and GOD", (g) => g.has_iso && g.has_god],
-  ["iso_only", "ISO only", (g) => g.has_iso && !g.has_god],
-  ["god_only", "GOD only", (g) => g.has_god && !g.has_iso],
+  ["iso_only", "ISO only", (g) => g.has_iso && !g.has_god && !g.has_archive],
+  ["god_only", "GOD only", (g) => g.has_god && !g.has_iso && !g.has_archive],
   ["unknown", "Unknown title", (g) => !g.name && !g.info],
 ];
 const SORTS = [
@@ -20,7 +22,9 @@ const PAGE = 150;
 
 const discText = (c) => (c.discs > 1 ? ` · disc ${c.disc ?? "?"} of ${c.discs}` : "");
 const year = (t) => (t ? new Date(t * 1000).getUTCFullYear() : "");
-const coverSrc = (info) => (info?.cover ? `/api/covers/${encodeURIComponent(info.cover)}` : "");
+const coverSrc = (info) => info?.status === "romm"
+  ? `/api/romm/cover/${encodeURIComponent(info.cover)}?v=${encodeURIComponent(info.fetched_at)}`
+  : (info?.cover ? `/api/covers/${encodeURIComponent(info.cover)}` : "");
 
 const thumb = (g, size = 44) => g.info?.cover
   ? `<img src="${coverSrc(g.info)}" alt="" loading="lazy" style="width:${size}px;height:${Math.round(size * 1.4)}px;object-fit:cover;border-radius:4px;border:1px solid var(--line);display:block">`
@@ -34,16 +38,16 @@ export async function render(root, ctx) {
   const igdb = (await api("/api/igdb/status")).configured;
   root.innerHTML = `
     <div class="page-head row"><div class="grow"><h1>Games</h1>
-      <div class="muted">Every ISO and GOD game across all your libraries, matched by title ID, with every place a copy lives.</div></div>
+      <div class="muted">ISO, GOD, ZAR and ZIP sources grouped by Title ID.</div></div>
       <button class="btn" id="g-fetch" ${igdb ? "" : "disabled"} title="${igdb ? "Look up cover art and details for games that don't have them yet" : "Add your IGDB credentials in Settings first"}">Fetch game info</button></div>
-    ${igdb ? "" : `<div class="notice" style="margin-bottom:12px">Cover art and details come from IGDB. <a href="#settings">Add your Twitch credentials in Settings</a> to turn them on.</div>`}
+    ${igdb ? "" : `<div class="notice" style="margin-bottom:12px">RomM API games use RomM artwork and details. Other games can use IGDB. <a href="#settings">Add your Twitch credentials in Settings</a> to turn them on.</div>`}
     <div class="card sticky-bar"><div class="row">
       <input type="search" id="g-q" class="grow" placeholder="Search name, title ID or file…" value="${esc(q)}" aria-label="Search games">
       <select id="g-sort" aria-label="Sort">${SORTS.map(([v, l]) => `<option value="${v}" ${v === sort ? "selected" : ""}>${l}</option>`).join("")}</select>
       <div class="seg" role="group" aria-label="View"><button data-view="list" class="${view === "list" ? "on" : ""}">☰ List</button><button data-view="grid" class="${view === "grid" ? "on" : ""}">▦ Covers</button></div></div>
       <div class="fchips" id="g-chips" style="margin-top:10px"></div></div>
     <div class="card"><div id="g-list"></div><div class="muted" id="g-count" style="margin-top:8px"></div></div>
-    ${igdb ? `<div class="muted" style="font-size:12.5px;margin-top:8px">Game information and cover art from <a href="https://www.igdb.com" target="_blank" rel="noopener">IGDB.com</a>.</div>` : ""}`;
+    ${igdb ? `<div class="muted" style="font-size:12.5px;margin-top:8px">Additional local game information and cover art from <a href="https://www.igdb.com" target="_blank" rel="noopener">IGDB.com</a>.</div>` : ""}`;
 
   const places = (g) => {
     const seen = new Map();
@@ -59,24 +63,29 @@ export async function render(root, ctx) {
 
   function detail(g) {
     const i = g.info;
+    const web = localStorage.getItem("romm-web") || "";
+    const guide = /^https?:\/\//.test(web) && i?.url?.startsWith("/rom/") ? web + i.url : "";
     return `<div class="row" style="align-items:flex-start;gap:16px;padding:8px 0">
       <div>${thumb(g, 110)}</div>
       <div class="grow" style="min-width:260px">
-        ${i ? `<div><b>${esc(i.name)}</b> ${i.release ? `<span class="muted">(${year(i.release)})</span>` : ""}${i.status === "manual" ? ` <span class="badge">chosen by hand</span>` : ""}</div>
+        ${i ? `<div><b>${esc(i.name)}</b> ${i.release ? `<span class="muted">(${year(i.release)})</span>` : ""}${i.status === "romm" ? `<span class="badge">RomM</span>` : i.status === "manual" ? ` <span class="badge">chosen by hand</span>` : ""}</div>
           <div class="muted" style="margin:2px 0 6px">${[i.genres.join(", "), i.developers.length ? "by " + i.developers.join(", ") : "", i.publishers.length ? "published by " + i.publishers.slice(0, 2).join(", ") : "", i.rating ? "rated " + Math.round(i.rating) + "/100" : ""].filter(Boolean).map(esc).join(" · ")}</div>
           ${i.summary ? `<div style="max-width:70ch">${esc(i.summary)}</div>` : ""}
-          ${i.url ? `<div style="margin-top:6px"><a href="${esc(i.url)}" target="_blank" rel="noopener">View on IGDB</a></div>` : ""}`
+          ${i.status === "romm" ? `<div class="row" style="margin-top:6px">${guide ? `<a target="_blank" rel="noopener" href="${esc(guide)}">Walkthroughs in RomM ↗</a>` : '<a href="#settings">Set RomM address for walkthroughs</a>'}
+            <a href="https://gamefaqs.gamespot.com/search?game=${encodeURIComponent(i.name || g.name)}" target="_blank" rel="noopener">Find a guide on GameFAQs ↗</a></div>` : i.url ? `<div style="margin-top:6px"><a href="${esc(i.url)}" target="_blank" rel="noopener">View on IGDB</a></div>` : ""}`
           : `<div class="muted">${igdb ? "No information yet." : "Information comes from IGDB (see Settings)."}</div>`}
         <div class="row" style="margin-top:8px;gap:8px">
-          ${igdb ? `<button class="btn small" data-act="again" data-t="${g.title_id}">Look up again</button><button class="btn small" data-act="choose" data-t="${g.title_id}" data-n="${esc(g.name || "")}">${i ? "Choose a different match…" : "Choose a match…"}</button>` : ""}
-          ${i ? `<button class="btn small" data-act="clear" data-t="${g.title_id}">Remove info</button>` : ""}</div>
+          ${/^[0-9a-f]{8}$/i.test(g.title_id) ? `<a class="btn small" href="#console?title=${g.title_id}">Check on console</a> <a class="btn small" href="#content?title=${g.title_id}">Trainers and mods</a>` : ""}
+          ${i?.status === "romm" ? `<a href="#settings">Refresh from RomM</a>` : igdb ? `<button class="btn small" data-act="again" data-t="${g.title_id}">Look up again</button><button class="btn small" data-act="choose" data-t="${g.title_id}" data-n="${esc(g.name || "")}">${i ? "Choose a different match…" : "Choose a match…"}</button>` : ""}
+          ${i && i.status !== "romm" ? `<button class="btn small" data-act="clear" data-t="${g.title_id}">Remove info</button>` : ""}</div>
       </div>
       <div style="min-width:320px;flex:1">
         ${g.copies.map((c) => `<div class="row" style="padding:3px 0;gap:10px">
           <span class="badge">${c.kind.toUpperCase()}</span>
-          <a href="#library/${c.library_id}">${esc(c.library_name)}</a><span class="muted">${esc(c.path_label)}</span>
+          ${c.library_id === -1 ? `<span>RomM API</span>` : `<a href="#library/${c.library_id}">${esc(c.library_name)}</a>`}<span class="muted">${esc(c.path_label)}</span>
           <span class="mono grow" style="overflow:hidden;text-overflow:ellipsis">${esc(c.relpath)}${esc(discText(c))}</span>
-          ${c.available ? "" : `<span class="badge err">unavailable</span>`}<span class="muted">${fmtBytes(c.size)}</span></div>`).join("")}
+          ${c.available ? "" : `<span class="badge err">unavailable</span>`}<span class="muted">${fmtBytes(c.size)}</span>
+          ${!c.writable ? '<span class="badge">Read-only</span>' : c.available ? `<button class="btn small danger" data-act="delete-copy" data-t="${esc(g.title_id)}" data-n="${c.item_id}">Delete ${c.kind === "god" ? "GOD…" : "ISO…"}</button>` : ""}</div>`).join("")}
       </div></div>`;
   }
 
@@ -110,7 +119,7 @@ export async function render(root, ctx) {
     games = visible();
     const list = root.querySelector("#g-list"), slice = games.slice(0, shown);
     if (!games.length) {
-      list.innerHTML = `<div class="empty"><span class="ico">🎮</span>${q || only ? "Nothing matches." : "No games found yet. Add ISO or GOD libraries and scan them."}</div>`;
+      list.innerHTML = `<div class="empty"><span class="ico">🎮</span>${q || only ? "Nothing matches." : "No games found yet. Index RomM in Settings or add a local game library."}</div>`;
     } else if (view === "grid") {
       list.innerHTML = `<div class="ggrid">${slice.map((g, i) => `<div class="gcard" data-i="${i}" tabindex="0" role="button" aria-label="${esc(label(g))}"><div class="art">${g.info?.cover ? `<img src="${coverSrc(g.info)}" alt="" loading="lazy">` : "🎮"}</div>
         <div class="meta"><div class="t">${esc(label(g))}</div><div class="muted" style="font-size:12px">${g.info?.release ? year(g.info.release) + " · " : ""}${fmtBytes(g.bytes)}</div>
@@ -167,6 +176,11 @@ export async function render(root, ctx) {
 
   async function act(what, tid, name) {
     try {
+      if (what === "delete-copy") {
+        const copy = all.find(g => g.title_id === tid)?.copies.find(c => c.item_id === Number(name));
+        if (!copy?.available || !copy.writable) return toast("Refresh the library before deleting.", "err");
+        return removeDialog({id:copy.library_id, name:copy.library_name}, [copy.item_id], ctx);
+      }
       if (what === "again") { toast("Looking it up…"); await api(`/api/games/${tid}/info/refresh`, { method: "POST" }); }
       if (what === "clear") await api(`/api/games/${tid}/info`, { method: "DELETE" });
       if (what === "choose") return chooseMatch(tid, name);

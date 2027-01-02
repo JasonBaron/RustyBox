@@ -171,6 +171,20 @@ const MIGRATIONS: &[&str] = &[
     r#"
     UPDATE items SET meta = NULL WHERE platform = 'xbox';
     "#,
+    // 13: absolute log cursors and restart-safe console send checkpoints.
+    r#"
+    ALTER TABLE job_history ADD COLUMN event_base INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE job_history ADD COLUMN recovery TEXT;
+    "#,
+    // 14: the newest job can now be deleted. Keep old links from pointing at a new job.
+    r#"
+    CREATE TABLE job_sequence (last_id INTEGER NOT NULL);
+    INSERT INTO job_sequence SELECT COALESCE(MAX(id), 0) FROM job_history;
+    "#,
+    // 15: keep operational messages separate from high-frequency progress samples.
+    r#"
+    ALTER TABLE job_history ADD COLUMN earlier_log TEXT;
+    "#,
 ];
 
 #[derive(Clone)]

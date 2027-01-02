@@ -1,54 +1,76 @@
-# What has been tested for real, and what only in simulation
+# Testing the fork
 
-Last updated for v0.8.1. "Real" means real hardware or the real internet. "Simulated" means a stand-in
-(a pretend Aurora server, an image file, a local web server). Simulated tests prove RustyBox's logic and
-protocol handling; they can't prove a real device behaves the same.
+See [preview and release](fork-deployment.md) for the commands. The automated suite covers mock FTP failures, transfer recovery, catalog matching, local deletion, scanned homebrew, package checks and RomM cartridge transfers with scripted services. Live downloads and launch behavior depend on the target environment.
 
-## Real
+Record the build revision, platform, steps, expected result, observed result and redacted job details. Separate application health, file validation, console readback and successful launch. A passing health check alone proves only that the HTTP server answered.
 
-| What | How |
-|---|---|
-| Building a Bad Avatar stick | Your real **ABadAvatar v1.3-beta** package + the real **XeUnshackle v1.03** payload (fetched from GitHub), built onto a real FAT32 USB stick (`/dev/sdd`, SanDisk Cruzer Blade) without formatting. Every file checked; the package files are byte-identical to your download. The stick is left built. |
-| USB device detection | Real `lsblk` on this PC and on the server: removable sticks eligible, hard disks and system disks refused with a reason. |
-| Real exploit package layout | The v1.3 package has `BadUpdatePayload/` + `Content/` and **no payload, no Aurora, no launch.ini**. RustyBox now handles that (it says the payload is missing, and can fetch XeUnshackle). |
-| Arisen Studio database | Real download of all files (583 trainers, 70 mods, 55 homebrew, ...), parsed; every mod/trainer/homebrew entry resolved to a safe console path (test: `real_network`, `--ignored`). |
-| A real trainer | Downloaded, unzipped, and its real `.xex` (XEX2 header) sent to a pretend console at the right path. |
-| XboxUnity | Real search and update listing; a real title update (Halo 3, TU3) downloaded, its header read: media ID `1CDE207A`, base version `0000002C` and TU number 3 all match XboxUnity's own listing. (Found and fixed: real TUs keep their number in their name, not a header field.) |
-| FAT32 formatting, backup, restore | `mkfs.vfat` and `partclone.vfat` + `zstd` on image files; the restored image has its files back (checked with mtools). |
-| The Docker image | Built, pushed and running on the server with all the tools (lsblk, mkfs.vfat, partclone, zstd). |
-| Earlier milestones | Real ISOs converted ISO to GOD and back byte-identically; the real Xbox drive scanned read-only (175 GB) before it was unplugged. |
+## Alpha 5 community test build
 
-## Wanted (Usenet) tests
+On December 24, 2026, the Linux ARM64 Docker test run passed 278 distinct Rust tests. Five optional tests were ignored. An additional nested test result is excluded from that count. Both JavaScript regression suites and three isolated FTP probe tests passed. Trivy found no known vulnerabilities in the updated Rust lockfile or secret matches in the reviewed source at scan time. Image packages are checked separately.
 
-| What | How |
-|---|---|
-| Real Prowlarr import | The real Prowlarr on the services server: its five usenet indexers imported through its Newznab addresses; three carry the Xbox 360 category. |
-| Real searches and ranking | Real IGDB games (Gears of War 2, Fable II, Halo 3, Forza 4, The Simpsons Game) searched on the real indexers; the right region ranks first; sequels and spin-offs rejected. Two real gaps found and fixed: "Fable II" is posted as "Fable 2", and IGDB names like "Halo 3: Legendary Edition" are never in release names. |
-| Real SABnzbd | Version, categories and **creating the `xbox360` category** on the real SABnzbd 5.0.4; one real download (a 2.2 GB arcade game) grabbed through Prowlarr's NZB link, followed through the queue to completion, with the finished folder reported as predicted. Cleaned up afterwards. |
-| Real importer input | The real completed download's structure (`58411256/000D0000/<package>`) is recognised by the importer (title ID and name read from the real header). |
-| Real IGDB for Discover | The browse, genre list, sort orders, decade filter, search, paging, game detail (screenshots, modes, storyline) and similar-games queries all run against the real IGDB with real data. The grab-from-Discover step uses scripted indexer/SABnzbd stand-ins (`tests/grabber.rs`). |
-| Simulated | Failed downloads and blocklisting, Prowlarr/indexer error responses, and the full import into a library, with scripted stand-ins for the indexer and SABnzbd (`tests/grabber.rs`). The import of a real finished download into a real library has not been run yet. |
+### Alpha 5 repeat transfers
 
-## Simulated only (to do on real hardware)
+On December 24, 2026 the Linux AMD64 Alpha 5 image passed a two-format transfer test on one PeerPressure Xbox running Aurora. The image ID was `sha256:13f81f9aba538fad1b98e20d0d5311ca0bb86b966168dbcb9db06a184e6e57f9`. A fresh inventory and directory checks confirmed both titles were absent before the first sends.
 
-| What | Simulated with | What could differ for real |
-|---|---|---|
-| **Everything over FTP to the console** (scan, send, replace, fetch, delete, browse, installs, update installs) | A pretend Aurora server with Aurora's quirks (LIST ignores its argument, no MLSD/SIZE, STOR won't make folders), also with DOS-style listings and a wrong PASV address. | The exact LIST format, how Aurora answers an early-closed transfer, rename of files on its filesystem, timeouts. **Run the Self-test on the Console page first**: it tries every operation in a throwaway folder and says which step fails. |
-| Formatting and mounting a real stick | `mkfs.vfat` on an image file. | Needs root: not possible on this PC (no sudo). Needs a privileged container or device passthrough on the server. |
-| Restoring a backup onto a real stick | An image file. | Same root requirement. |
-| Whether the built Bad Avatar stick actually triggers the exploit | Nothing can simulate this. | Needs the console, dashboard 17559 and a profile. Not something RustyBox can verify. |
-| `launch.ini` handling for Aurora | Text edits checked on the real XeUnshackle `launch.ini` layout and synthetic files. | Whether DashLaunch honours the `Default =` line the way RustyBox sets it. |
-| qBittorrent (login, add stopped, file priorities, start, progress, delete) and torrent indexers | Pretend servers with qBittorrent's behaviour (`tests/torrents.rs`). | Run once for real against qBittorrent 5.2.4 (login, stopped add, priorities, start, finish, import, removal). Older 4.x versions and downloads from real peers are untested. |
-| Notifications | A local receiver. | Delivery to ntfy/Discord/Slack. |
-| Scheduled rescans | Not run end to end (the shortest interval is 5 minutes). | Should be exercised once by setting 5 minutes. |
+| RomM source | First send | First upload | Fresh second send | Files verified and skipped | Repeat game bytes sent |
+| --- | --- | ---: | --- | ---: | ---: |
+| Skyrim Legendary Edition, disc 1 (ZAR) | 17m 34s | 4,062,154,752 bytes | 10m 21s | 25 of 25 | 0 |
+| Alan Wake bonus disc (ZIP) | 25m 45s | 6,307,033,088 bytes | 14m 43s | 38 of 38 | 0 |
 
-## Tomorrow's real tests, in order
+Each send downloaded the selected archive from RomM, verified the extracted disc, rebuilt GOD in temporary storage and read every Xbox file back for SHA-1 verification. The generated paths, sizes, SHA-1 and CRC32 values matched across builds. All four jobs confirmed cleanup. There were no retries, size-only checks or reused checksums. Repair, replacement, artwork and dashboard actions were off.
 
-1. **Console page → Add** your console (Aurora's FTP on) → **Self-test**. All steps should pass. Anything that fails shows exactly what the console said.
-2. **Scan** the console, then **Send** one small game, then **Replace** it, then **Copy it back** to a library and compare.
-3. **Updates**: install a title update for a game you have; check it in Aurora.
-4. **Content**: install one trainer; check it in Aurora's trainers menu.
-5. **USB**: the stick built today is ready. Try it on the console (Avatar exploit; see the package notes). Remember it is not persistent.
+A final scan confirmed 24 and 37 data parts respectively, plus one header per title. Game byte counts exclude the small `RustyBox.json` indexes refreshed during verification. Both Skyrim Legendary Edition disc 1 and the Alan Wake bonus disc launched successfully in Aurora on my PeerPressure Xbox 360. The Alan Wake main game, Skyrim's expansion installer and other mod configurations were outside this test.
+
+### Standalone library check
+
+In a separate offline test, the same Alpha 5 image started with mock mode off and no RomM configuration. It indexed a synthetic ISO and a ZIP containing the same disc from read-only local folders. Both scans returned the expected title ID, media ID and disc number. The physical Xbox transfers used RomM.
+
+## Alpha 4 upgrade and rollback
+
+On 2026-12-24 the Linux AMD64 preview passed a same-host rehearsal with disposable configuration and library mounts, networking disabled and mock mode enabled. The Alpha 4 image ID matched the private package and the running service. The ZIP, its extracted files and the package manifest were verified.
+
+1. Start Alpha 3 (`b202cc3`), create a trainers library and scan one fixture. Stop the container and back up the entire configuration.
+2. Start Alpha 4 (`1cbfcfc`) with that configuration. Compare the library and path records, excluding only free disk space and last scan time. The indexed count, IDs, paths, settings and all other fields matched.
+3. Create an additional library on Alpha 4. Stop the container, restore the original backup and start Alpha 3. The original library still matched and the additional library was absent.
+
+The Alpha 4 health, UI, catalog and unauthenticated access checks passed in isolated containers. The standalone Compose file and all six stack profiles passed configuration checks. Both JavaScript test suites passed. An independent Portainer install and restore, live full-stack onboarding and launch from Aurora remain open.
+
+## Alpha 4 repeat conversion
+
+The regression test packs two copies of the same folder with opposite file creation orders. It compares the ISO, GOD header and data parts byte for byte. Run it on a filesystem that exposes different directory orders, such as Linux tmpfs.
+
+**Hardware check passed for one title on 2026-12-23.** A console scan confirmed Back to the Future: The Game was absent from the Xbox 360. Both jobs used Alpha 4 (`1cbfcfc`, Linux AMD64), the same RomM ZAR, title ID `443607D6` and media ID `522100B7`. Each job downloaded the ZAR, rebuilt the ISO and GOD package, read back every Xbox file and cleaned up its temporary output.
+
+| Job | Elapsed | Files uploaded | Bytes uploaded | Files skipped | Checksums verified |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 361, first send | 13m 38s | 13 | 1,916,805,120 | 0 | 13 |
+| 362, fresh send | 7m 17s | 0 | 0 | 13 | 13 |
+
+The header and 12 data parts had identical paths, sizes, SHA-1 and CRC32 values in both Xbox receipts. Both jobs reported zero cached checksums, size-only checks and retries. The refreshed inventory showed a healthy package. Launch from Aurora remains untested.
+
+**Repeat on the release candidate.** Use the same build for both runs.
+
+1. Rescan the Xbox and select a single-disc RomM ZAR with no installed copy or retained conversion. Record the source file ID, title ID and media ID.
+2. Send it with full checksum readback. Leave replacement, repair, saved checksum reuse, artwork and dashboard actions off. Check that all files passed and temporary output was removed.
+3. Start a new send using the same ZAR and destination. Confirm a fresh conversion in the logs. A retry using retained GOD files would skip the step under test.
+4. Require both jobs to complete successfully. The second run must verify every file by readback, skip every game file and report zero uploaded files and zero sent bytes. Compare the receipt paths, sizes and hashes across both runs. Verification times may change.
+
+## Alpha 2 Xbox recovery
+
+On 2026-12-23, Linux AMD64 build `74af84f` transferred Worms Collection (title ID `4D4B07D7`) to a physical Xbox 360. A fresh scan showed no existing copy. RustyBox downloaded a single ZAR from the RomM API, extracted the ISO temporarily and converted it to GOD. The transfer used full readback with replacement, artwork and dashboard actions off.
+
+- Job 354 was cancelled during `Data0003`. The last progress sample showed 644,591,616 of 1,383,018,496 bytes (46.6%). RustyBox retained the verified GOD for retry.
+- Job 355 reused the conversion, checked the four complete files and verified a 138,412,032-byte prefix on the Xbox. It appended the remaining 32,047,104 bytes of that part. The confirmed prefix was slightly longer than the last progress sample.
+- The retry finished in 5m 23s. It sent six files including the resumed part, passed all ten checksum checks with no size-only results, refreshed inventory and reported temporary output cleanup.
+- Job 359 started a fresh conversion of the same RomM ZAR with full readback and overwrite disabled. It planned zero upload bytes and sent zero bytes, but failed the first header comparison. An independent FTP readback matched all ten installed files to the original receipt. All ten rebuilt files differed. The seven root entries had the same names, types and sizes, but six started in different sectors.
+
+**Earlier builds.** Alpha 2 and Alpha 3 use filesystem enumeration order when packing the ISO. Sorting each directory makes future repacks reproducible in the local regression test. Existing packages can still use the earlier layout. A fresh conversion mismatch alone is insufficient reason to replace them. Check the original receipt against the installed files first.
+
+This exercise used the Jobs cancel and retry controls. Repeat on the release candidate and separately test a dropped connection, an unchanged second pass with zero uploads and a launch from Aurora.
+
+## Historical upstream report
+
+The [original project's test record](https://github.com/WB2024/RustyBox/blob/main/docs/testing.md) describes earlier releases. Run the current checks before relying on any historical hardware result.
 
 ## Automatic safety nets in `cargo test`
 

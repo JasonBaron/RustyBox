@@ -161,6 +161,16 @@ async fn demo_job_runs_and_can_be_cancelled_but_only_in_mock() {
     assert_eq!(s, StatusCode::OK);
     let id = json_of(&body)["job"].as_u64().unwrap();
 
+    let remove = || {
+        call(
+            &app,
+            "POST",
+            "/api/jobs/history/remove",
+            Some(serde_json::json!({"ids":[id]})),
+            None,
+        )
+    };
+    assert_eq!(remove().await.0, StatusCode::CONFLICT);
     // A second demo job conflicts on the shared resource.
     assert_eq!(
         call(&app, "POST", "/api/jobs/demo", None, None).await.0,
@@ -176,6 +186,13 @@ async fn demo_job_runs_and_can_be_cancelled_but_only_in_mock() {
     for _ in 0..50 {
         let (_, _, body) = call(&app, "GET", &format!("/api/jobs/{id}"), None, None).await;
         if json_of(&body)["job"]["status"] == "cancelled" {
+            assert_eq!(remove().await.0, StatusCode::OK);
+            assert_eq!(
+                call(&app, "GET", &format!("/api/jobs/{id}"), None, None)
+                    .await
+                    .0,
+                StatusCode::NOT_FOUND
+            );
             return;
         }
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;

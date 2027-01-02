@@ -5,13 +5,17 @@ about how it is laid out and how to get around quickly.
 
 ## Navigation
 
-The sidebar is grouped by what you are doing:
+In **Settings → Sidebar shortcuts**, check the tools you want and select **Save shortcuts**. Changes apply immediately in this tab and on reload for other sessions. The setting also controls dashboard shortcuts. Torrents starts hidden, including on upgrades. All other shortcuts start visible.
+
+Dashboard, Games, Libraries, Console, Jobs and Settings always stay visible. Hiding a page leaves Quick find, bookmarks, APIs and running jobs available. This preference applies to everyone on the server.
+
+The sidebar groups related tools.
 
 | Group | Pages |
 |---|---|
 | (top) | Dashboard |
-| Library | Games, Libraries, Discover, Wanted, Torrents |
-| Xbox 360 | Console, Xbox drive, Updates, Content, USB |
+| Library | Games, Library audit, Libraries, Discover, Wanted, Torrents |
+| Xbox 360 | Console, Xbox drive, Updates, Homebrew, Content, USB |
 | Move and fix | Import, Compare, Tools |
 | System | Jobs, Settings |
 

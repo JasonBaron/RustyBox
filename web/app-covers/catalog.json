@@ -1,0 +1,311 @@
+[
+  {
+    "id": "xenonnow",
+    "name": "XenonNow",
+    "kind": "Game streaming",
+    "aliases": []
+  },
+  {
+    "id": "anylink360manager",
+    "name": "AnyLink 360 Manager",
+    "kind": "Manager",
+    "aliases": []
+  },
+  {
+    "id": "ffplay",
+    "name": "FFPlay",
+    "kind": "Media player",
+    "aliases": []
+  },
+  {
+    "id": "salvia",
+    "name": "Salvia",
+    "kind": "Emulator frontend",
+    "aliases": []
+  },
+  {
+    "id": "silverdash360",
+    "name": "Silverdash360",
+    "kind": "Dashboard",
+    "aliases": []
+  },
+  {
+    "id": "tube360",
+    "name": "Tube360",
+    "kind": "Video player",
+    "aliases": []
+  },
+  {
+    "id": "aurora",
+    "name": "Aurora",
+    "kind": "Dashboard",
+    "aliases": []
+  },
+  {
+    "id": "omni360",
+    "name": "Omni360",
+    "kind": "Dashboard",
+    "aliases": []
+  },
+  {
+    "id": "series360",
+    "name": "Series360",
+    "kind": "Dashboard",
+    "aliases": []
+  },
+  {
+    "id": "freestyledash",
+    "name": "Freestyle Dash",
+    "kind": "Dashboard",
+    "aliases": [
+      "FSD",
+      "Freestyle",
+      "FSD3",
+      "Freestyle3"
+    ]
+  },
+  {
+    "id": "xexmenu",
+    "name": "XeXMenu",
+    "kind": "File manager",
+    "aliases": []
+  },
+  {
+    "id": "dashlaunch",
+    "name": "DashLaunch",
+    "kind": "System settings",
+    "aliases": []
+  },
+  {
+    "id": "xm360",
+    "name": "XM360",
+    "kind": "Content manager",
+    "aliases": []
+  },
+  {
+    "id": "simple360nandflasher",
+    "name": "Simple 360 NAND Flasher",
+    "kind": "NAND utility",
+    "aliases": [
+      "Simple360NANDFlasher",
+      "Simple NAND Flasher"
+    ]
+  },
+  {
+    "id": "hddcompatibilityfixer",
+    "name": "HDD Compatibility Fixer",
+    "kind": "Xbox compatibility",
+    "aliases": []
+  },
+  {
+    "id": "timefixer",
+    "name": "TimeFixer",
+    "kind": "System clock",
+    "aliases": []
+  },
+  {
+    "id": "xelllaunch",
+    "name": "XeLLLaunch",
+    "kind": "System utility",
+    "aliases": [
+      "XellLaunch2"
+    ]
+  },
+  {
+    "id": "xenondumper",
+    "name": "XenonDumper",
+    "kind": "System utility",
+    "aliases": []
+  },
+  {
+    "id": "gamepad36ster",
+    "name": "GamePad 36ster",
+    "kind": "Controller test",
+    "aliases": []
+  },
+  {
+    "id": "milkytracker",
+    "name": "MilkyTracker",
+    "kind": "Music tracker",
+    "aliases": []
+  },
+  {
+    "id": "fakeanim",
+    "name": "Fakeanim",
+    "kind": "Startup animation",
+    "aliases": []
+  },
+  {
+    "id": "lightshow",
+    "name": "Lightshow",
+    "kind": "Lighting utility",
+    "aliases": []
+  },
+  {
+    "id": "xdon",
+    "name": "XDON",
+    "kind": "Network storage",
+    "aliases": []
+  },
+  {
+    "id": "nxe2god",
+    "name": "NXE2GOD",
+    "kind": "Game conversion",
+    "aliases": []
+  },
+  {
+    "id": "retroarch360",
+    "name": "RetroArch 360",
+    "kind": "Multi-system",
+    "aliases": [
+      "RetroArch",
+      "RetroArchV3"
+    ]
+  },
+  {
+    "id": "amiga360",
+    "name": "Amiga360",
+    "kind": "Amiga",
+    "aliases": [
+      "A360RF26"
+    ]
+  },
+  {
+    "id": "3dox",
+    "name": "3DOx",
+    "kind": "3DO",
+    "aliases": []
+  },
+  {
+    "id": "cpx3",
+    "name": "CPx3",
+    "kind": "Arcade",
+    "aliases": []
+  },
+  {
+    "id": "dosxbox360",
+    "name": "DOSXbox360",
+    "kind": "DOS",
+    "aliases": []
+  },
+  {
+    "id": "dosbox",
+    "name": "DOSBox",
+    "kind": "DOS",
+    "aliases": [
+      "DOSBox-Beta"
+    ]
+  },
+  {
+    "id": "xeboyadvance",
+    "name": "XeBoyAdvance",
+    "kind": "Game Boy Advance",
+    "aliases": []
+  },
+  {
+    "id": "vba360",
+    "name": "VBA360",
+    "kind": "Game Boy Advance",
+    "aliases": []
+  },
+  {
+    "id": "mame360",
+    "name": "MAME360",
+    "kind": "Arcade",
+    "aliases": []
+  },
+  {
+    "id": "fbneo",
+    "name": "FBNeo",
+    "kind": "Arcade",
+    "aliases": [
+      "FBNeo2021"
+    ]
+  },
+  {
+    "id": "fbanext",
+    "name": "FBANext",
+    "kind": "Arcade",
+    "aliases": []
+  },
+  {
+    "id": "dson360",
+    "name": "DSon360",
+    "kind": "Nintendo DS",
+    "aliases": []
+  },
+  {
+    "id": "fce360",
+    "name": "FCE360",
+    "kind": "NES",
+    "aliases": []
+  },
+  {
+    "id": "pce360",
+    "name": "PCE360",
+    "kind": "PC Engine",
+    "aliases": []
+  },
+  {
+    "id": "freepsx",
+    "name": "FreePSX",
+    "kind": "PlayStation",
+    "aliases": []
+  },
+  {
+    "id": "pcsxr360",
+    "name": "PCSXR-360",
+    "kind": "PlayStation",
+    "aliases": []
+  },
+  {
+    "id": "genesis360",
+    "name": "Genesis360",
+    "kind": "Mega Drive",
+    "aliases": []
+  },
+  {
+    "id": "genesisplus",
+    "name": "Genesis Plus",
+    "kind": "Mega Drive",
+    "aliases": [
+      "GenesisPlus360"
+    ]
+  },
+  {
+    "id": "sms360",
+    "name": "SMS360",
+    "kind": "Master System",
+    "aliases": []
+  },
+  {
+    "id": "snes360",
+    "name": "Snes360",
+    "kind": "Super Nintendo",
+    "aliases": []
+  },
+  {
+    "id": "scummvm",
+    "name": "ScummVM",
+    "kind": "Adventure games",
+    "aliases": []
+  },
+  {
+    "id": "virtualjaguarx",
+    "name": "Virtual JaguarX",
+    "kind": "Atari Jaguar",
+    "aliases": []
+  },
+  {
+    "id": "ppsspp",
+    "name": "PPSSPP",
+    "kind": "PSP",
+    "aliases": []
+  },
+  {
+    "id": "homebrew",
+    "name": "Homebrew",
+    "kind": "Utility",
+    "aliases": []
+  }
+]

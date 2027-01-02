@@ -1,5 +1,7 @@
 import { api, esc, fmtBytes, fmtTime } from "../util.js";
 
+import { setupGuide } from "../first-run.js";
+
 export const title = "Dashboard";
 
 const QUICK = [
@@ -57,9 +59,10 @@ function disks(libs) {
 
 export async function render(root, ctx) {
   const st = ctx.status;
-  const [libs, consoles, content, jobs, g, igdbSt] = await Promise.all([
-    api("/api/libraries"), api("/api/consoles"), api("/api/content/status"), api("/api/jobs"),
+  const [libs, consoles, jobs, g, igdbSt, romm] = await Promise.all([
+    api("/api/libraries"), api("/api/consoles"), api("/api/jobs"),
     api("/api/games").catch(() => ({ games: [], total: 0 })), api("/api/igdb/status").catch(() => ({ configured: false })),
+    st.mock ? null : api("/api/romm").catch(() => null),
   ]);
   const games = g.games;
   const running = jobs.filter((j) => j.status === "running" || j.status === "queued");
@@ -68,6 +71,7 @@ export async function render(root, ctx) {
   const dk = disks(libs);
   root.innerHTML = `
     <div class="page-head"><h1>Dashboard</h1><div class="muted">RustyBox v${esc(st.version)}${st.mock ? " · mock mode (pretend console and drives)" : ""}</div></div>
+    ${setupGuide({ mock: st.mock, login: ctx.loginEnabled, consoles, libs, romm, requested: ctx.params.has("setup") })}
     <div class="stats">
       <a class="stat" href="#games"><b>${games.length.toLocaleString()}</b><span>games · ${fmtBytes(gameBytes)}</span></a>
       <a class="stat" href="#libraries"><b>${libs.length}</b><span>libraries</span></a>
@@ -87,14 +91,14 @@ export async function render(root, ctx) {
       </div>
     </div>
     <h2 style="margin:6px 0 10px">Jump to</h2>
-    <div class="qa" style="margin-bottom:16px">${QUICK.map(([id, icon, name, hint]) => `<a href="#${id}"><div class="ico">${icon}</div><b>${esc(name)}</b><div class="muted" style="font-size:12.5px">${esc(hint)}</div></a>`).join("")}</div>
+    <div class="qa" style="margin-bottom:16px">${QUICK.filter(([id]) => !st.hidden_pages?.includes(id)).map(([id, icon, name, hint]) => `<a href="#${id}"><div class="ico">${icon}</div><b>${esc(name)}</b><div class="muted" style="font-size:12.5px">${esc(hint)}</div></a>`).join("")}</div>
     <div class="card">
       <div class="row"><h2 class="grow" style="margin:0">Libraries</h2><a class="btn small" href="#libraries">Manage</a></div>
       ${libs.length ? `<table style="margin-top:8px"><thead><tr><th>Library</th><th>Type</th><th class="num">Items</th><th class="num">Size</th><th>Folders online</th></tr></thead><tbody>
         ${libs.map((l) => { const on = l.paths.filter((p) => p.health.online).length; return `<tr style="cursor:pointer" data-id="${l.id}"><td>${esc(l.icon || "")} ${esc(l.name)}</td><td class="muted">${esc(l.kind_label || l.kind)}</td>
           <td class="num">${l.items.toLocaleString()}</td><td class="num">${fmtBytes(l.bytes)}</td>
           <td><span class="badge ${on === l.paths.length ? "ok" : "err"}">${on} / ${l.paths.length}</span></td></tr>`; }).join("")}</tbody></table>`
-        : `<div class="empty"><span class="ico">📚</span>No libraries yet. <a href="#libraries">Create one</a> to get started.</div>`}
+        : `<div class="empty"><span class="ico">📚</span>Libraries are optional. <a href="#libraries">Add folders</a> or <a href="#console">open Console</a>.</div>`}
       ${st.mock ? `<p><button class="btn small" id="demo">Run a demo job</button></p>` : ""}
     </div>
     <details class="card"><summary style="cursor:pointer"><b>Helper programs</b> <span class="muted">${st.tools.filter((t) => t.found).length} of ${st.tools.length} found</span></summary>

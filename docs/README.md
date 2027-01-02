@@ -1,5 +1,7 @@
 # RustyBox documentation
 
+[Required services and optional Compose profiles](stack.md)
+
 The [main README](../README.md) covers what RustyBox is and how to get started. These pages go deeper.
 
 ## Using RustyBox
@@ -7,6 +9,9 @@ The [main README](../README.md) covers what RustyBox is and how to get started. 
 | Page | What's in it |
 |---|---|
 | [Installation](installation.md) | Docker Compose, first-run checklist, the drive agent, updating, backups, building from source. |
+| [Console workflow](console-workflow.md) | RomM API setup, archive indexing, deploy, repair and Aurora artwork. |
+| [Transfer reliability](transfer-reliability.md) | Checksums, recovery and retry. |
+| [Library audit](library-audit.md) | Read-only archive and disc comparison. |
 | [Configuration reference](configuration.md) | Environment variables, flags, files, ports, USB access. |
 | [The interface](interface.md) | Navigation, quick find, themes, what each page shows. |
 | [Libraries](libraries.md) | Libraries, folders, primary folders, scanning, Fix misplaced items, tidy. |
@@ -26,5 +31,7 @@ The [main README](../README.md) covers what RustyBox is and how to get started. 
 | Page | What's in it |
 |---|---|
 | [Xbox formats](xbox-formats.md) | Title IDs, STFS, GOD, XEX and ISO details RustyBox relies on. |
+| [Preview and release](fork-deployment.md) | Package a build, test it and review publication requirements. |
 | [Testing](testing.md) | What is tested for real, what is simulated, and the safety nets in `cargo test`. |
+| [Console management roadmap](roadmap.md) | Release priorities, integration backlog and acceptance tests. |
 | [Plan and decisions](plan.md) | Design decisions, milestones and release notes. |

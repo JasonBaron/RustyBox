@@ -261,6 +261,11 @@ fn check_title_id(t: &str) -> ApiResult<String> {
 
 async fn get_info(State(st): S, UrlPath(title_id): UrlPath<String>) -> ApiResult<Json<Value>> {
     let tid = check_title_id(&title_id)?;
+    if let Some(cat) = super::console::romm::Catalog::load(&st.cfg.config_dir)
+        && let Some((_, info)) = cat.games().into_iter().find(|(_, m)| m.title_id == tid)
+    {
+        return Ok(Json(json!(info)));
+    }
     let meta = st.db.run(move |c| store::get(c, &tid)).await?;
     Ok(Json(json!(meta)))
 }
@@ -271,7 +276,7 @@ async fn title_name(st: &AppState, tid: &str) -> Result<String, Error> {
         .run(move |c| {
             use rusqlite::OptionalExtension;
             let name: Option<String> = c
-                .query_row("SELECT COALESCE(MAX(game_name), MIN(name)) FROM items WHERE title_id = ?1 AND kind IN ('iso', 'god')", [&t], |r| r.get(0))
+                .query_row("SELECT COALESCE(MAX(game_name), MIN(name)) FROM items WHERE title_id = ?1 AND kind IN ('iso', 'god', 'zar', 'zip')", [&t], |r| r.get(0))
                 .optional()?
                 .flatten();
             name.ok_or_else(|| Error::not_found("No game with that title ID"))

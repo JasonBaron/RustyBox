@@ -372,6 +372,63 @@ async fn bad_requests_are_refused_before_anything_is_written() {
 }
 
 #[tokio::test]
+async fn sidebar_preferences_protect_core_pages_and_survive_other_updates() {
+    let e = env("sidebar");
+    let (_, initial) = call(&e.app, "GET", "/api/settings", None).await;
+    assert_eq!(initial["hidden_pages"], json!(["torrents"]));
+    assert!(
+        initial["optional_pages"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("torrents"))
+    );
+    let (code, _) = call(
+        &e.app,
+        "PUT",
+        "/api/settings",
+        Some(json!({"hidden_pages":["usb","usb"]})),
+    )
+    .await;
+    assert_eq!(code, StatusCode::OK);
+    let (_, saved) = call(
+        &e.app,
+        "PUT",
+        "/api/settings",
+        Some(json!({"convert_threads":3})),
+    )
+    .await;
+    assert_eq!(saved["hidden_pages"], json!(["usb"]));
+    for id in [
+        "settings",
+        "console",
+        "games",
+        "jobs",
+        "libraries",
+        "dashboard",
+        "unknown",
+    ] {
+        let (code, _) = call(
+            &e.app,
+            "PUT",
+            "/api/settings",
+            Some(json!({"hidden_pages":[id]})),
+        )
+        .await;
+        assert_eq!(code, StatusCode::BAD_REQUEST);
+    }
+    let (_, status) = call(&e.app, "GET", "/api/status", None).await;
+    assert_eq!(status["hidden_pages"], json!(["usb"]));
+    let (_, saved) = call(
+        &e.app,
+        "PUT",
+        "/api/settings",
+        Some(json!({"hidden_pages":[]})),
+    )
+    .await;
+    assert_eq!(saved["hidden_pages"], json!([]));
+}
+
+#[tokio::test]
 async fn settings_can_be_changed_and_are_validated() {
     let e = env("settings");
     let (_, v) = call(&e.app, "GET", "/api/settings", None).await;

@@ -4,14 +4,15 @@
 //! disc's layout generation). We find it by looking for the volume descriptor's magic, then
 //! walk the root directory, which is a binary tree of entries.
 
+pub(crate) mod audit;
 use std::io;
 
 use super::{ReadAt, le32};
 
 pub const SECTOR: u64 = 2048;
 const MAGIC: &[u8; 20] = b"MICROSOFT*XBOX*MEDIA";
-/// Where the game partition starts: raw/rebuilt, XGD1, XGD2, XGD3.
-const PARTITION_OFFSETS: [u64; 4] = [0, 0x1830_0000, 0x0FD9_0000, 0x0208_0000];
+/// Where the game partition starts: raw/rebuilt, XGD1, XGD2, XGD3 and an observed installer layout.
+const PARTITION_OFFSETS: [u64; 5] = [0, 0x1830_0000, 0x0FD9_0000, 0x0208_0000, 0x1147_1800];
 /// The volume descriptor sits 32 sectors into the partition.
 const DESCRIPTOR_AT: u64 = 32 * SECTOR;
 

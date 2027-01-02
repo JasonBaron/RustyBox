@@ -18,6 +18,8 @@ enum Cmd {
     Serve(commands::serve::ServeArgs),
     /// Share a folder (for example an Xbox drive plugged into this PC) with a RustyBox elsewhere
     Agent(commands::agent::AgentArgs),
+    /// Check FTP recovery with disposable test data under Hdd1
+    RecoveryTest(commands::recovery::RecoveryArgs),
     /// Exit 0 if the local server answers (used by the Docker health check)
     Healthcheck(commands::healthcheck::HealthArgs),
 }
@@ -28,6 +30,7 @@ fn main() {
     let result = match cli.command {
         Cmd::Serve(args) => commands::serve::run(args),
         Cmd::Agent(args) => commands::agent::run(args),
+        Cmd::RecoveryTest(args) => commands::recovery::run(args),
         Cmd::Healthcheck(args) => commands::healthcheck::run(args),
     };
     if let Err(e) = result {

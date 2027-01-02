@@ -11,21 +11,27 @@ export async function installLocal(libraryId, item, ctx) {
     <footer><button class="btn" id="il-no">Close</button><button class="btn primary" id="il-go" disabled>Install</button></footer></div></div>`);
   document.body.append(modal);
   const m = (s) => modal.querySelector(s);
-  let first = true;
+  let first = true, sequence = 0;
   const body = () => ({ console_id: +m("#il-c").value, local: { library_id: libraryId, item_id: item.id, dest: m("#il-dest").value.trim() || null } });
   async function plan() {
+    const current = ++sequence;
     m("#il-go").disabled = true;
     try {
       const r = await api("/api/content/install/plan", { body: body() });
+      if (current !== sequence) return;
+      if (r.fixed) {
+        m("#il-dest").readOnly = true;
+        m("#il-dest + small").textContent = "The package header determines the destination. Check the Title ID and package type before installing.";
+      }
       if (first || !m("#il-dest").value) m("#il-dest").value = r.dest || "";
       first = false;
       const p = r.plan;
       m("#il-plan").innerHTML = `${p.problems.map((x) => `<div class="notice err">${esc(x)}</div>`).join("")}<table><tbody>${p.files.map((f) => `<tr><td>${esc(f.name)}<div class="muted" style="font-size:12.5px">from ${esc(f.from)}</div></td><td class="mono" style="word-break:break-all">${f.targets.map(esc).join("<br>")}</td></tr>`).join("")}</tbody></table>${p.warnings.map((x) => `<div style="color:var(--warn);margin-top:6px">⚠ ${esc(x)}</div>`).join("")}`;
       m("#il-go").disabled = !p.ok;
-    } catch (e) { m("#il-plan").innerHTML = `<div class="notice err">${esc(e.message).replace(/\n/g, "<br>")}</div>`; }
+    } catch (e) { if (current !== sequence) return; m("#il-plan").innerHTML = `<div class="notice err">${esc(e.message).replace(/\n/g, "<br>")}</div>`; }
   }
-  let t; m("#il-dest").oninput = () => { clearTimeout(t); t = setTimeout(plan, 350); };
+  let t; m("#il-dest").oninput = () => { sequence++; m("#il-go").disabled = true; clearTimeout(t); t = setTimeout(plan, 350); };
   m("#il-c").onchange = plan; m("#il-no").onclick = () => modal.remove();
-  m("#il-go").onclick = async () => { try { const { job } = await api("/api/content/install/start", { body: body() }); modal.remove(); ctx.openJob(job); } catch (e) { toast(e.message, "err"); } };
+  m("#il-go").onclick = async () => { m("#il-go").disabled = true; try { const { job } = await api("/api/content/install/start", { body: body() }); modal.remove(); ctx.openJob(job); } catch (e) { m("#il-go").disabled = false; toast(e.message, "err"); } };
   plan();
 }

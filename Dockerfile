@@ -1,11 +1,20 @@
 # ── Build ────────────────────────────────────────────────────────────────────
-FROM rust:1-slim-trixie AS build
+FROM rust:1-slim-trixie AS source
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 COPY web ./web
 COPY data ./data
-RUN cargo build --release --locked
+# Native CI/test target. Production remains the final runtime stage.
+FROM source AS test
+RUN apt-get update && apt-get install -y --no-install-recommends 7zip util-linux && rm -rf /var/lib/apt/lists/*
+COPY tests ./tests
+RUN rustup component add rustfmt && cargo fmt --all --check
+RUN CARGO_PROFILE_TEST_DEBUG=0 cargo test --locked -j 2
+
+FROM source AS build
+ARG RUSTYBOX_REVISION=local
+RUN cargo build --release --locked -j 2
 
 # ── abgx360 (GPL; built from source and run only as a separate program) ─────────
 FROM debian:trixie-slim AS abgx
@@ -20,11 +29,15 @@ RUN git clone "$ABGX_REPO" /x && cd /x && git checkout "$ABGX_REF" \
 # ── Runtime ──────────────────────────────────────────────────────────────────
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates util-linux fdisk dosfstools exfatprogs e2fsprogs ntfs-3g zstd partclone libcurl4t64 \
+        7zip ca-certificates util-linux fdisk dosfstools exfatprogs e2fsprogs ntfs-3g zstd partclone libcurl4t64 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /src/target/release/rustybox /usr/local/bin/rustybox
 COPY --from=abgx /out/abgx360 /usr/local/bin/abgx360
+
+ARG RUSTYBOX_REVISION=local
+LABEL org.opencontainers.image.revision=$RUSTYBOX_REVISION
+COPY LICENSE /usr/share/doc/rustybox/LICENSE
 
 ENV RUSTYBOX_BIND=0.0.0.0:8080 \
     RUSTYBOX_TLS_BIND=0.0.0.0:8443 \

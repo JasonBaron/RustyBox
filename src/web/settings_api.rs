@@ -14,7 +14,14 @@ pub fn routes() -> Router<Arc<AppState>> {
 
 fn view(st: &AppState) -> Value {
     let mut v = st.settings.get().public();
+    v["optional_pages"] = serde_json::json!(crate::settings::OPTIONAL_PAGES);
     v["igdb"] = igdb::status_json(st);
+    v["maintenance"] = serde_json::json!({
+        "scratch": crate::console::pipeline::temp_root(&st.cfg.config_dir),
+        "cleanup_hours": crate::console::pipeline::MAX_AGE.as_secs() / 3600,
+        "history": crate::jobs::KEPT_JOBS,
+        "events": crate::jobs::KEPT_EVENTS,
+    });
     v
 }
 
@@ -24,6 +31,7 @@ async fn get_settings(State(st): S) -> Json<Value> {
 
 #[derive(Deserialize)]
 struct SettingsReq {
+    hidden_pages: Option<Vec<String>>,
     convert_threads: Option<u32>,
     god_layout: Option<String>,
     igdb_client_id: Option<String>,
@@ -43,6 +51,9 @@ struct SettingsReq {
 
 async fn put_settings(State(st): S, Json(req): Json<SettingsReq>) -> ApiResult<Json<Value>> {
     let mut s = st.settings.get();
+    if let Some(hidden) = req.hidden_pages {
+        s.hidden_pages = hidden;
+    }
     if let Some(t) = req.convert_threads {
         s.convert_threads = t;
     }

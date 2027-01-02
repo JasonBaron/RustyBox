@@ -10,7 +10,7 @@ use std::{
 use xdvdfs::{
     blockdev::{BlockDeviceWrite, OffsetWrapper},
     write::{
-        fs::StdFilesystem,
+        fs::{FileEntry, Filesystem, PathVec, StdFilesystem},
         img::{ProgressInfo, create_xdvdfs_image},
     },
 };
@@ -141,6 +141,37 @@ impl BlockDeviceWrite<io::Error> for CancellableFile<'_> {
     }
 }
 
+// XDVDFS assigns sectors using a tree built in directory iteration order.
+// Filesystems can return a different order for each fresh extraction of a ZAR.
+struct OrderedFilesystem(StdFilesystem);
+
+impl Filesystem<CancellableFile<'_>, io::Error> for OrderedFilesystem {
+    fn read_dir(&mut self, path: &PathVec) -> io::Result<Vec<FileEntry>> {
+        let mut entries =
+            Filesystem::<CancellableFile<'_>, io::Error>::read_dir(&mut self.0, path)?;
+        entries.sort_unstable_by(|a, b| a.name.cmp(&b.name));
+        Ok(entries)
+    }
+
+    fn copy_file_in(
+        &mut self,
+        path: &PathVec,
+        dest: &mut CancellableFile<'_>,
+        offset: u64,
+        size: u64,
+    ) -> io::Result<u64> {
+        self.0.copy_file_in(path, dest, offset, size)
+    }
+
+    fn copy_file_buf(&mut self, path: &PathVec, buf: &mut [u8], offset: u64) -> io::Result<u64> {
+        Filesystem::<CancellableFile<'_>, io::Error>::copy_file_buf(&mut self.0, path, buf, offset)
+    }
+
+    fn path_to_string(&self, path: &PathVec) -> String {
+        Filesystem::<CancellableFile<'_>, io::Error>::path_to_string(&self.0, path)
+    }
+}
+
 /// Pack the folder `src` into a new image at `out_iso`.
 pub fn pack(src: &Path, out_iso: &Path, ctl: &Ctl) -> Result<(), Error> {
     if !src.is_dir() {
@@ -151,7 +182,7 @@ pub fn pack(src: &Path, out_iso: &Path, ctl: &Ctl) -> Result<(), Error> {
         inner: BufWriter::with_capacity(1 << 20, image),
         cancelled: ctl.cancelled,
     };
-    let mut fs_src = StdFilesystem::create(src);
+    let mut fs_src = OrderedFilesystem(StdFilesystem::create(src));
     let (mut files, mut done) = (0usize, 0usize);
     let result = create_xdvdfs_image(&mut fs_src, &mut out, |p| match p {
         ProgressInfo::FileCount(n) => files = n,
@@ -230,6 +261,52 @@ mod tests {
         assert_eq!(fs::read(out.join("Media/readme.txt")).unwrap(), b"hello");
         assert_eq!(fs::metadata(out.join("empty.bin")).unwrap().len(), 0);
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn repacking_the_same_files_produces_identical_iso_and_god_bytes() {
+        use crate::convert::god::{IsoToGod, iso_to_god};
+
+        let d = tmp("repeat");
+        let ctl = Ctl {
+            cancelled: NO_CANCEL,
+            progress: NO_PROGRESS,
+        };
+        let build = |label: &str, order: &[&str]| {
+            let src = d.join(label);
+            fs::create_dir_all(src.join("Media")).unwrap();
+            fs::write(src.join("default.xex"), xex::build(1, 0x4D53_0805, 1, 1)).unwrap();
+            for name in order {
+                fs::write(src.join(name), name.as_bytes()).unwrap();
+                fs::write(src.join("Media").join(name), name.as_bytes()).unwrap();
+            }
+
+            let iso = d.join(format!("{label}.iso"));
+            pack(&src, &iso, &ctl).unwrap();
+            let result = iso_to_god(
+                &IsoToGod {
+                    iso: &iso,
+                    stage: &d.join(format!("{label}.god")),
+                    threads: 2,
+                    trim: true,
+                },
+                &ctl,
+            )
+            .unwrap();
+            let mut files = vec![fs::read(iso).unwrap(), fs::read(&result.container).unwrap()];
+            for part in crate::convert::god::data_parts(&result.container).unwrap() {
+                files.push(fs::read(part).unwrap());
+            }
+            files
+        };
+        let a = build("a", &["a", "b", "c", "d"]);
+        let b = build("b", &["d", "c", "b", "a"]);
+        assert!(a.len() >= 3);
+        assert_eq!(a.len(), b.len());
+        for (i, (left, right)) in a.iter().zip(&b).enumerate() {
+            assert!(left == right, "different output at index {i}");
+        }
+        fs::remove_dir_all(d).unwrap();
     }
 
     #[test]

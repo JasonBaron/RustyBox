@@ -8,6 +8,7 @@ export const GROUPS = [
   { pages: [{ id: "dashboard", icon: "🏠", label: "Dashboard" }] },
   { label: "Library", pages: [
     { id: "games", icon: "🎮", label: "Games" },
+    { id: "audit", icon: "📋", label: "Library audit" },
     { id: "libraries", icon: "📚", label: "Libraries" },
     { id: "discover", icon: "🧭", label: "Discover" },
     { id: "wanted", icon: "🔎", label: "Wanted" },
@@ -17,6 +18,7 @@ export const GROUPS = [
     { id: "console", icon: "🕹️", label: "Console" },
     { id: "drive", icon: "💽", label: "Xbox drive" },
     { id: "updates", icon: "🩹", label: "Updates" },
+    { id: "homebrew", icon: "📦", label: "Homebrew" },
     { id: "content", icon: "🧩", label: "Content" },
     { id: "usb", icon: "🔌", label: "USB" },
   ] },
@@ -34,6 +36,16 @@ export const PAGES = [...GROUPS.flatMap((g) => g.pages), { id: "library", hidden
 
 const ctx = {
   status: null,
+  groups: GROUPS,
+  applyShortcuts(hidden) {
+    ctx.status.hidden_pages = hidden;
+    for (const button of document.querySelectorAll("#nav [data-page]")) {
+      button.classList.toggle("hidden", hidden.includes(button.dataset.page));
+    }
+    for (const group of document.querySelectorAll("#nav [data-group]")) {
+      group.classList.toggle("hidden", GROUPS[Number(group.dataset.group)].pages.every((p) => hidden.includes(p.id)));
+    }
+  },
   params: new URLSearchParams(),
   // Things a page wants undone when the user leaves it (open event streams, timers).
   leave: [],
@@ -42,8 +54,8 @@ const ctx = {
 };
 
 function nav() {
-  $("#nav").innerHTML = GROUPS.map((g) =>
-    (g.label ? `<div class="grp">${esc(g.label)}</div>` : "") +
+  $("#nav").innerHTML = GROUPS.map((g, index) =>
+    (g.label ? `<div class="grp" data-group="${index}">${esc(g.label)}</div>` : "") +
     g.pages.map((p) => `<button data-page="${p.id}">${p.icon} ${esc(p.label)}${p.count ? ` <span class="count hidden" id="jobcount"></span>` : ""}</button>`).join("")).join("");
   $("#nav").onclick = (e) => { const b = e.target.closest("button"); if (b) { location.hash = b.dataset.page; closeMenu(); } };
 }
@@ -108,7 +120,7 @@ async function refreshJobs() {
     $("#bn-step").textContent = top.step;
     $("#banner").onclick = () => ctx.openJob(top.id);
   }
-  ctx.onJobsChanged?.();
+  ctx.onJobsChanged?.(active);
   // Quick while something runs, slow when idle, and not at all in a hidden tab.
   if (!document.hidden) jobTimer = setTimeout(refreshJobs, active.length ? 1500 : 6000);
 }
@@ -129,7 +141,6 @@ async function quickFind() {
 async function start() {
   // Drives shared from this browser (Xbox drive page) keep answering from every page.
   import("./browser-agent.js").then((m) => m.resume()).catch(() => {});
-  nav();
   $("#menu").onclick = toggleMenu;
   $("#scrim").onclick = closeMenu;
   $("#theme").onclick = theme;
@@ -149,9 +160,13 @@ async function start() {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshJobs(); });
   $("#main").tabIndex = -1;
   ctx.status = await api("/api/status");
-  $("#ver").textContent = "v" + ctx.status.version;
+  nav();
+  ctx.applyShortcuts(ctx.status.hidden_pages || []);
+  $("#ver").textContent = ["v" + ctx.status.version, ctx.status.build, ctx.status.revision?.slice(0, 8)].filter(Boolean).join(" · ");
+  $("#ver").title = ctx.status.revision || "";
   $("#mockflag").classList.toggle("hidden", !ctx.status.mock);
   const auth = await api("/api/auth/status");
+  ctx.loginEnabled = auth.enabled;
   if (auth.enabled) {
     const b = $("#logout");
     b.classList.remove("hidden");

@@ -16,6 +16,8 @@ pub struct Settings {
     /// Login set from the Settings page. Empty password hash = no login.
     pub auth_user: String,
     pub auth_password_hash: String,
+    /// Visibility only. This does not disable routes or background jobs.
+    pub hidden_pages: Vec<String>,
     /// Worker threads for ISO to GOD conversion.
     pub convert_threads: u32,
     /// Where converted GOD games go in a library: `name_titleid` (Game Name/TitleID/...) or `titleid`.
@@ -32,6 +34,11 @@ pub struct Settings {
     /// `failures`, `all` or `off`.
     pub notify_on: String,
 }
+
+pub const OPTIONAL_PAGES: &[&str] = &[
+    "audit", "discover", "wanted", "torrents", "drive", "updates", "homebrew", "content", "usb",
+    "import", "compare", "tools",
+];
 
 pub const NOTIFY_MODES: &[&str] = &["failures", "all", "off"];
 
@@ -64,6 +71,7 @@ impl Default for Settings {
         Settings {
             auth_user: String::new(),
             auth_password_hash: String::new(),
+            hidden_pages: vec!["torrents".into()],
             convert_threads: 2,
             god_layout: "name_titleid".into(),
             igdb_client_id: String::new(),
@@ -78,6 +86,15 @@ impl Default for Settings {
 
 impl Settings {
     pub fn validate(mut self) -> Result<Settings, String> {
+        if self
+            .hidden_pages
+            .iter()
+            .any(|id| !OPTIONAL_PAGES.contains(&id.as_str()))
+        {
+            return Err("Only optional shortcuts can be hidden".into());
+        }
+        self.hidden_pages.sort();
+        self.hidden_pages.dedup();
         if !(1..=16).contains(&self.convert_threads) {
             return Err("Use between 1 and 16 conversion threads".into());
         }
@@ -226,7 +243,7 @@ mod tests {
         let public = s.public();
         assert!(public.get("auth_password_hash").is_none() && public.get("auth_user").is_none());
         let with_key = Settings {
-            igdb_client_secret: "abcdef1234567890".into(),
+            igdb_client_secret: format!("{}7890", "test-only-"),
             ..s.clone()
         }
         .public();

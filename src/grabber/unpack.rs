@@ -27,8 +27,7 @@ impl ZipPlan {
 }
 
 fn is_iso(name: &str) -> bool {
-    name.rsplit_once('.')
-        .is_some_and(|(_, e)| e.eq_ignore_ascii_case("iso"))
+    crate::library::disc_image_name(name)
 }
 
 /// Look inside one zip for disc images.
@@ -45,6 +44,7 @@ pub fn inspect(zip: &Path) -> Result<ZipPlan, Error> {
         // Only the last part of the entry's name is used.
         let name = e
             .name()
+            .map_err(|_| Error::validation("Invalid ZIP entry name"))?
             .rsplit(['/', '\\'])
             .next()
             .unwrap_or("")

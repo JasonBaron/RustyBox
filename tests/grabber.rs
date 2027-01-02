@@ -469,16 +469,33 @@ async fn wanted_games_are_searched_ranked_grabbed_followed_imported_and_failures
         .as_u64()
         .unwrap_or_else(|| panic!("a job sent it to the console: {a}"));
     assert_eq!(wait_job(app, extra).await["job"]["status"], "done");
-    let on_console = e
+    let title = e
         .root
         .parent()
         .unwrap()
-        .join("config/mock-console/Hdd1/Games/halo3.iso");
-    assert_eq!(
-        fs::metadata(&on_console).unwrap().len(),
-        fs::metadata(e.root.join("isos/halo3.iso")).unwrap().len(),
-        "on the console: {}",
-        on_console.display()
+        .join("config/mock-console/Hdd1/Games/4D5307E6/00007000");
+    let header = fs::read_dir(&title)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p.is_file())
+        .unwrap();
+    let metadata = rustybox::xbox::stfs::parse(&fs::read(&header).unwrap()).unwrap();
+    assert_eq!(metadata.title_id, "4D5307E6");
+    assert_eq!(metadata.media_id, "1CDE207A");
+    assert!(
+        header
+            .with_file_name(format!(
+                "{}.data",
+                header.file_name().unwrap().to_string_lossy()
+            ))
+            .is_dir()
+    );
+    assert!(
+        !e.root
+            .parent()
+            .unwrap()
+            .join("config/mock-console/Hdd1/Games/halo3.iso")
+            .exists()
     );
     let (_, w) = call(app, "GET", "/api/wanted", None).await;
     assert_eq!(w["items"][0]["wanted"]["status"], "downloaded", "{w}");

@@ -1,5 +1,7 @@
 # RustyBox plan
 
+See the [console management roadmap](roadmap.md) for releases r9 through r17. This page preserves the original design and release history.
+
 A self-hosted web app (Rust, Docker, LXC-friendly) for managing everything around a modded Xbox 360: game libraries, ISO/GOD conversion, transfers to the console, mods, title updates and Bad Avatar USB sticks.
 
 **Status key:** ⬜ not started · 🔧 in progress · ✅ complete

@@ -1,4 +1,5 @@
 pub mod agent;
+pub mod archive;
 pub mod commands;
 pub mod console;
 pub mod content;
@@ -14,6 +15,7 @@ pub mod library;
 pub mod mock;
 pub mod perms;
 pub mod remote;
+mod romm;
 pub mod settings;
 pub mod transfer;
 pub mod updates;

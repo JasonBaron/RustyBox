@@ -77,7 +77,28 @@ pub fn read_iso<R: ReadAt>(r: &R) -> Result<Meta, String> {
     let bytes = vol
         .read_file_prefix(&entry, 64 * 1024)
         .map_err(|e| format!("Could not read default.xex: {e}"))?;
-    let info = xex::parse(&bytes)?;
+    let mut meta = read_xex(&bytes)?;
+    if vol
+        .find_in_root("ExpansionInstaller.ini")
+        .ok()
+        .flatten()
+        .is_some_and(|e| !e.is_dir)
+    {
+        mark_installer(&mut meta);
+    }
+    Ok(meta)
+}
+
+/// An expansion installer identifies its executable, not the playable game.
+pub(crate) fn mark_installer(meta: &mut Meta) {
+    meta.health = Some(
+        "Expansion installer. Keep as an archive and install separately from the base game.".into(),
+    );
+    meta.game_name = Some("Expansion installer".into());
+}
+
+pub fn read_xex(bytes: &[u8]) -> Result<Meta, String> {
+    let info = xex::parse(bytes)?;
     Ok(finish(
         info.title_id,
         Some(info.media_id),

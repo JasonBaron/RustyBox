@@ -47,7 +47,7 @@ async fn limited<T: Send + 'static>(
 async fn owned_media(st: &AppState) -> Result<HashMap<String, Vec<String>>, Error> {
     st.db
         .run(|c| {
-            let mut s = c.prepare("SELECT upper(title_id), upper(media_id) FROM items WHERE title_id IS NOT NULL AND media_id IS NOT NULL AND kind IN ('iso', 'god')")?;
+            let mut s = c.prepare("SELECT upper(title_id), upper(media_id) FROM items WHERE title_id IS NOT NULL AND media_id IS NOT NULL AND kind IN ('iso', 'god', 'zar', 'zip')")?;
             let mut m: HashMap<String, Vec<String>> = HashMap::new();
             for r in s.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
                 let (t, med) = r?;

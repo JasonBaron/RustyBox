@@ -1,5 +1,7 @@
 # Torrents
 
+Enable **Torrents** in **Settings → Sidebar shortcuts** and select **Save shortcuts**. You can also open it directly with Quick find.
+
 RustyBox can fetch games two ways with a torrent client (qBittorrent):
 
 1. **From torrent indexers**, the same way as Usenet: **Wanted → Setup** takes Torznab indexers (or imports Prowlarr's), the search lists releases with their seeders, **Grab** sends the best to qBittorrent, and the finished download is imported into your library. See `docs/wanted.md`.

@@ -3,7 +3,13 @@
 //! Read-only queries run in-process. Anything long (scans, conversions, transfers) is a job
 //! (see `crate::jobs`) that browsers follow over Server-Sent Events.
 
+const BUILD: &str = "r15";
+fn revision() -> &'static str {
+    option_env!("RUSTYBOX_REVISION").unwrap_or("local")
+}
+
 mod assets;
+mod audit;
 mod auth;
 mod browser_agent;
 mod console;
@@ -12,6 +18,7 @@ mod convert;
 mod discover;
 mod extras;
 mod grabber;
+mod homebrew;
 mod igdb;
 mod import;
 mod libraries;
@@ -227,6 +234,25 @@ pub fn build_state(mut cfg: Config) -> Result<Arc<AppState>, Error> {
 
 /// Start the background tasks (scheduled scans, job notifications). `serve` calls this itself.
 pub fn spawn_background(state: Arc<AppState>) {
+    let root = crate::console::pipeline::temp_root(&state.cfg.config_dir);
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(6 * 3600));
+        loop {
+            interval.tick().await;
+            let path = root.clone();
+            match tokio::task::spawn_blocking(move || {
+                crate::console::pipeline::clean_abandoned(&path)
+            })
+            .await
+            {
+                Ok(Ok(0)) => {}
+                Ok(Ok(n)) => eprintln!("Removed {n} abandoned conversion directories"),
+                Ok(Err(e)) => eprintln!("Conversion cleanup failed: {e}"),
+                Err(e) => eprintln!("Conversion cleanup worker stopped: {e}"),
+            }
+        }
+    });
+    content::background(state.clone());
     extras::spawn_background(state.clone());
     grabber::spawn_background(state)
 }
@@ -246,6 +272,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/logout", post(auth::logout))
         .route("/api/auth/status", get(auth::status))
         .route("/api/auth/config", post(auth::configure))
+        .route("/api/library-audit", get(audit::report).post(audit::start))
         .merge(libraries::routes())
         .merge(convert::routes())
         .merge(settings_api::routes())
@@ -254,6 +281,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .merge(transfer::routes())
         .merge(console::routes())
         .merge(content::routes())
+        .merge(homebrew::routes())
         .merge(updates::routes())
         .merge(usb::routes())
         .merge(extras::routes())
@@ -264,6 +292,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .merge(discover::routes())
         .route("/api/jobs", get(list_jobs))
         .route("/api/jobs/demo", post(start_demo))
+        .route("/api/jobs/history/remove", post(remove_history))
         .route("/api/jobs/{id}", get(get_job))
         .route("/api/jobs/{id}/events", get(job_events))
         .route("/api/jobs/{id}/cancel", post(cancel_job))
@@ -315,6 +344,10 @@ pub async fn serve_with_tls(
     let listener = tokio::net::TcpListener::bind(bind)
         .await
         .map_err(|e| Error::backend(format!("Cannot bind {bind}: {e}")))?;
+    eprintln!(
+        "{}",
+        json!({"event":"rustybox_start","version":env!("CARGO_PKG_VERSION"),"build":BUILD,"revision":revision()})
+    );
     eprintln!("RustyBox web UI listening on http://{bind}");
     axum::serve(
         listener,
@@ -362,6 +395,9 @@ async fn status(State(st): S) -> Json<Value> {
     .collect();
     Json(json!({
         "version": env!("CARGO_PKG_VERSION"),
+        "build": BUILD,
+        "hidden_pages": st.settings.get().hidden_pages,
+        "revision": revision(),
         "mock": st.cfg.mock,
         "config_dir": st.cfg.config_dir.to_string_lossy(),
         "roots": st.cfg.roots.iter().map(|r| r.to_string_lossy()).collect::<Vec<_>>(),
@@ -393,16 +429,36 @@ async fn list_jobs(State(st): S, Query(q): Query<JobsQuery>) -> Json<Value> {
         st.jobs
             .all()
             .iter()
+            .filter(|j| !active || !j.status().is_terminal())
             .map(|j| j.summary())
-            .filter(|j| !active || !j.status.is_terminal())
             .collect::<Vec<_>>()
     ))
 }
 
-async fn get_job(State(st): S, UrlPath(id): UrlPath<u64>) -> ApiResult<Json<Value>> {
+async fn get_job(
+    State(st): S,
+    UrlPath(id): UrlPath<u64>,
+    Query(q): Query<EventsQuery>,
+) -> ApiResult<Json<Value>> {
     let job = find_job(&st, id)?;
-    let (events, _) = job.events_since(0);
-    Ok(Json(json!({"job": job.summary(), "events": events})))
+    let summary = job.summary();
+    let from = q.from.unwrap_or(0);
+    let (start, events, _) = job.event_window(from);
+    let (earlier, log_expired) = job.earlier_log(from, start);
+    Ok(Json(
+        json!({"job":summary, "from":start, "next":start + events.len(), "events":events,"earlier":earlier,"log_expired":log_expired}),
+    ))
+}
+
+#[derive(Deserialize)]
+struct RemoveHistory {
+    ids: Vec<u64>,
+}
+async fn remove_history(State(st): S, Json(req): Json<RemoveHistory>) -> ApiResult<Json<Value>> {
+    let removed = tokio::task::spawn_blocking(move || st.jobs.forget(&req.ids))
+        .await
+        .map_err(|e| Error::backend(e.to_string()))??;
+    Ok(Json(json!({"removed": removed})))
 }
 
 async fn cancel_job(State(st): S, UrlPath(id): UrlPath<u64>) -> ApiResult<Json<Value>> {
@@ -456,13 +512,16 @@ async fn job_events(
                 return None;
             }
             loop {
-                let (evs, terminal) = job.events_since(idx);
+                let (base, evs, terminal) = job.event_window(idx);
+                idx = base;
                 if !evs.is_empty() || terminal {
                     idx += evs.len();
                     let mut out: Vec<Result<sse::Event, Infallible>> = evs
                         .iter()
-                        .map(|e: &Event| {
+                        .enumerate()
+                        .map(|(i, e): (usize, &Event)| {
                             Ok(sse::Event::default()
+                                .id((base + i + 1).to_string())
                                 .data(serde_json::to_string(e).unwrap_or_default()))
                         })
                         .collect();

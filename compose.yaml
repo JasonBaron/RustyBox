@@ -1,33 +1,38 @@
-# RustyBox stack for Dockge (or any Compose host).
+# Build locally or load the matching preview image before starting this service.
+# See docs/installation.md for Portainer, RomM, upgrades and rollback.
 services:
   rustybox:
-    image: wb20244/rustybox:latest
-    container_name: rustybox
+    image: "${RUSTYBOX_IMAGE:-local/rustybox:0.16.0-alpha.7}"
+    platform: linux/amd64
+    pull_policy: "${RUSTYBOX_PULL_POLICY:-never}"
     restart: unless-stopped
-    init: true                          # reaps the helper programs it starts (abgx360, mkfs) and passes on stop signals
-    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    init: true
+    stop_grace_period: 30s
     ports:
-      - "8088:8080"                     # web UI → http://<server>:8088
-      - "8443:8443"                     # the same UI over HTTPS (self-signed): lets the browser share a drive
+      - "127.0.0.1:${RUSTYBOX_PORT:-8088}:8080"
     volumes:
-      - ./config:/config                # settings and the index
-      # Library storage. RustyBox only sees these container paths; mount host disks and
-      # network shares (mounted on the host first) here, then add them as library paths in the UI.
-      - /path/to/your/games:/data/games     # change the left side to your own folder
-      # - /mnt/nas:/data/nas                # more disks or shares: one line each
+      - "${RUSTYBOX_CONFIG_PATH:-./config}:/config"
+      # Local folders: use compose.local.yaml or add a read-only mount here in Portainer.
+      # - /srv/games:/data/games:ro
+      # Optional writable scratch space for archive extraction and conversion.
+      # - /srv/rustybox-temp:/scratch
     environment:
-      RUSTYBOX_PUID: "1000"             # owner of everything RustyBox creates
-      RUSTYBOX_PGID: "100"
-      RUSTYBOX_UMASK: "002"
-      # RUSTYBOX_AUTH_USER: me          # optional login (or set it in Settings → Security)
-      # RUSTYBOX_AUTH_PASSWORD: change-me
-      # IGDB_CLIENT_ID: ""             # cover art and game details: or set them in Settings (docs/igdb.md)
-      # IGDB_CLIENT_SECRET: ""
-      # RUSTYBOX_MOCK: "true"           # simulate everything, to try the UI without hardware
-
-      # USB tools (Bad Avatar sticks, formatting, backups) need the host's USB devices. Either run
-      # the container privileged, or pass the stick through (and list it with: lsblk):
-      #   privileged: true
-      # or, under "devices:", for a stick that shows up as /dev/sdb:
-      #   - /dev/sdb:/dev/sdb
-      # Mounted-stick folders can be added to the volumes above to import from them.
+      RUSTYBOX_TLS_BIND: "off"
+      RUSTYBOX_TEMP_DIR: "${RUSTYBOX_TEMP_DIR:-/config/conversion-temp}"
+      # Set both login values in the environment or set up login in the UI.
+      RUSTYBOX_AUTH_USER: "${RUSTYBOX_AUTH_USER:-}"
+      RUSTYBOX_AUTH_PASSWORD: "${RUSTYBOX_AUTH_PASSWORD:-}"
+      # For direct RomM access set mode=api, URL and read token together.
+      # Keep the blank mode compatible with existing mounted libraries.
+      RUSTYBOX_ROMM_MODE: "${RUSTYBOX_ROMM_MODE:-}"
+      RUSTYBOX_ROMM_ROOT: "${RUSTYBOX_ROMM_ROOT:-/data/library}"
+      RUSTYBOX_ROMM_URL: "${RUSTYBOX_ROMM_URL:-}"
+      RUSTYBOX_ROMM_TOKEN: "${RUSTYBOX_ROMM_TOKEN:-}"
+      # To control ownership of newly created library files, set these together.
+      # RUSTYBOX_PUID: "1000"
+      # RUSTYBOX_PGID: "1000"

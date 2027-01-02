@@ -129,7 +129,7 @@ pub fn pending(conn: &Connection, retry_unmatched: bool) -> Result<Vec<(String, 
     let mut stmt = conn.prepare(
         "SELECT i.title_id, COALESCE(MAX(i.game_name), MIN(i.name)) FROM items i
          LEFT JOIN game_meta m ON m.title_id = i.title_id
-         WHERE i.title_id IS NOT NULL AND i.kind IN ('iso', 'god')
+         WHERE i.title_id IS NOT NULL AND i.kind IN ('iso', 'god', 'zar', 'zip')
            AND (m.title_id IS NULL OR (?1 AND m.status = 'none' AND m.fetched_at < ?2))
          GROUP BY i.title_id ORDER BY i.title_id",
     )?;

@@ -10,7 +10,7 @@ export const OPS = {
 
 /**
  * Open the dialog.
- * opts: { op, ops (choices), items: [{library_id, item_id}], sourceFolder, title, onStarted(jobId) }
+ * opts: { op, ops (choices), items: [{library_id, item_id}], sourceFolder, defaultDest, title, onStarted(jobId) }
  */
 export async function openConvert(opts) {
   const [libs, settings] = await Promise.all([api("/api/libraries"), api("/api/settings")]);
@@ -45,6 +45,7 @@ export async function openConvert(opts) {
   const drawDest = () => {
     const ls = writableLibs();
     q("#cv-lib").innerHTML = ls.length ? ls.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join("") : `<option value="">No suitable library</option>`;
+    if (opts.defaultDest) q("#cv-lib").value = String(opts.defaultDest.libraryId);
     drawPaths();
   };
   const drawPaths = () => {
@@ -52,6 +53,9 @@ export async function openConvert(opts) {
     const ps = (l?.paths || []).filter((p) => p.writable);
     q("#cv-path").innerHTML = ps.length ? ps.map((p) => `<option value="${p.id}">${esc(p.label || p.path)} — ${p.health.online ? fmtBytes(p.health.free) + " free" : "offline"}</option>`).join("")
       : `<option value="">No writable folder</option>`;
+    if (opts.defaultDest && l?.id === opts.defaultDest.libraryId) {
+      q("#cv-path").value = String(opts.defaultDest.pathId);
+    }
   };
   const request = () => ({
     op,

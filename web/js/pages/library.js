@@ -1,3 +1,4 @@
+import { removeDialog } from "../compare-view.js";
 import { api, el, esc, fmtBytes, fmtTime, toast } from "../util.js";
 import { chooseFolder } from "../picker.js";
 import { followJob } from "../jobs.js";
@@ -29,7 +30,7 @@ export async function render(root, ctx, idArg) {
         <div class="muted">${esc(lib.kind_label || lib.kind)} · <span id="lib-count">${lib.items.toLocaleString()} items, ${fmtBytes(lib.bytes)}</span></div></div>
         <details class="menu"><summary class="btn">More ▾</summary><div class="menu-pop">
           ${lib.kind === "god" ? `<button id="tidy">Tidy folders…</button>` : ""}
-          <button id="fix">Fix misplaced items…</button>
+          <button id="fix" ${lib.kind==="archive"?"hidden":""}>Fix misplaced items…</button>
           <button id="rename">Rename</button>
           <button id="delete" class="danger">Remove library…</button></div></details></div>
       <div id="scan-job"></div>
@@ -41,11 +42,12 @@ export async function render(root, ctx, idArg) {
           <td>${p.health.online ? `<span class="badge ok">online</span>` : `<span class="badge err">offline</span><div class="muted">${esc(p.health.problem || "")}</div>`}</td>
           <td class="muted">${p.health.online ? `${fmtBytes(p.health.free)} free of ${fmtBytes(p.health.total)}` : ""}</td>
           <td class="muted">${p.last_scan ? fmtTime(p.last_scan) : "never"}</td>
-          <td><input type="checkbox" data-w="${p.id}" ${p.writable ? "checked" : ""}></td>
+          <td><input type="checkbox" data-w="${p.id}" ${lib.kind==="archive"?"disabled":""} ${p.writable ? "checked" : ""}></td>
           <td><button class="btn small" data-rm="${p.id}" title="Remove this folder from the library (files stay where they are)">✕</button></td></tr>`).join("")
           || `<tr><td colspan="6" class="muted">No folders yet. Add one to start.</td></tr>`}
         </tbody></table></div>
-      <div class="card" id="drop"><div class="row"><h2 class="grow" style="margin:0">Upload from this computer</h2>
+      ${lib.kind==="archive" ? '<div class="notice">Read-only archives. Choose a game and disc on <a href="#console">Console</a> to deploy it.</div>' : ""}
+      <div class="card" id="drop" ${lib.kind==="archive"?"hidden":""}><div class="row"><h2 class="grow" style="margin:0">Upload from this computer</h2>
         <select id="up-path">${lib.paths.filter((p) => p.writable && p.health.online).map((p) => `<option value="${p.id}">${esc(p.label || p.path)}</option>`).join("")}</select>
         <input type="file" id="up-files" multiple class="hidden"><button class="btn small" id="up-pick">Choose files…</button></div>
         <div class="muted" id="up-hint" style="margin-top:8px">${lib.paths.some((p) => p.writable && p.health.online) ? "Drop files here, or choose them. Large files are sent in pieces and can resume." : "Turn on <b>Writable</b> for a folder to upload into it."}</div>
@@ -57,6 +59,7 @@ export async function render(root, ctx, idArg) {
           ${opsFor(lib.kind).map((o) => `<button class="btn small primary" data-op="${o}">${esc(OPS[o].label)}…</button>`).join("")}
           ${["iso", "god"].includes(lib.kind) ? `<button class="btn small primary" id="sel-send">Send to…</button>` : ""}
           ${lib.kind === "iso" ? `<button class="btn small" id="sel-check">Check ISO…</button>` : ""}
+          ${["iso", "god"].includes(lib.kind) ? '<button class="btn small danger" id="sel-delete">Delete selected…</button>' : ""}
           <button class="btn small" id="sel-clear">Clear</button></div>
         <div id="items" style="margin-top:10px"></div></div>`;
     wire();
@@ -66,12 +69,23 @@ export async function render(root, ctx, idArg) {
   const PAGE = 200;
   const cols = [["name", "Name"], ["title", "Title ID"], [null, "Folder"], ["size", "Size", "num"], ["mtime", "Modified"]];
   const arrow = (k) => (k === sort ? (dir === "asc" ? " ▲" : " ▼") : "");
+  const deletionBlock = (i) => {
+    const path = lib.paths.find(p => p.id === i.path_id);
+    if (!i.available || !path?.health.online) return "Unavailable";
+    if (!path.writable || path.health.share_read_only) return "Read-only";
+    return "";
+  };
+  const deleteControl = (i) => {
+    if (!["iso", "god"].includes(lib.kind) || !["iso", "god"].includes(i.kind)) return "";
+    const blocked = deletionBlock(i);
+    return blocked ? `<span class="badge">${blocked}</span>` : `<button class="btn small danger" data-delete-copy="${i.id}">Delete…</button>`;
+  };
   const rowHtml = (i) => `<tr class="${i.available ? "" : "muted"}">${opsFor(lib.kind).length ? `<td><input type="checkbox" class="sel" data-id="${i.id}" ${selected.has(i.id) ? "checked" : ""} ${i.meta === "error" || !i.available ? "disabled" : ""}></td>` : ""}<td>${esc(i.game_name || i.name)}${i.available ? "" : ` <span class="badge err">unavailable</span>`}
           ${i.discs > 1 ? ` <span class="badge">disc ${i.disc ?? "?"}/${i.discs}</span>` : ""}${i.platform === "xbox" ? ` <span class="badge">Original Xbox</span>` : ""}
           ${i.meta === "error" ? ` <span class="badge err" title="${esc(i.meta_error || "")}">can't read</span>` : ""}
           <div class="mono muted">${esc(i.relpath)}</div>${i.meta === "error" ? `<div class="muted" style="font-size:12.5px">${esc(i.meta_error || "")}</div>` : ""}</td>
           <td class="mono">${esc(i.title_id || "")}${i.media_id ? `<div class="muted" title="Media ID">${esc(i.media_id)}</div>` : ""}</td><td class="muted">${esc(i.path_label)}</td><td class="num">${fmtBytes(i.size)}</td><td class="muted">${fmtTime(i.mtime)}</td>
-          <td style="white-space:nowrap">${["iso", "god"].includes(lib.kind) ? "" : `<button class="btn small" data-install="${i.id}">Install on console…</button> `}${i.kind === "god" ? "" : `<a class="btn small" href="/api/libraries/${id}/items/${i.id}/download">Download</a>`}</td></tr>`;
+          <td style="white-space:nowrap">${["iso", "god","archive"].includes(lib.kind) ? "" : `<button class="btn small" data-install="${i.id}">Install on console…</button> `}${lib.kind === "archive" || i.kind === "god" ? "" : `<a class="btn small" href="/api/libraries/${id}/items/${i.id}/download">Download</a>`} ${deleteControl(i)}</td></tr>`;
 
   // `more` adds the next page under the ones already shown; otherwise the list starts again.
   async function loadItems(more = false) {
@@ -90,6 +104,7 @@ export async function render(root, ctx, idArg) {
     }));
     root.querySelector("#more")?.addEventListener("click", () => loadItems(true));
     wireSelection();
+    root.querySelectorAll("[data-delete-copy]").forEach(b => b.onclick = () => removeDialog(lib, [+b.dataset.deleteCopy], ctx));
     root.querySelectorAll("[data-install]").forEach((b) => (b.onclick = () => installLocal(id, d.items.find((x) => String(x.id) === b.dataset.install), ctx)));
   }
 
@@ -98,6 +113,12 @@ export async function render(root, ctx, idArg) {
     if (!a) return;
     a.classList.toggle("hidden", !selected.size);
     root.querySelector("#sel-count").textContent = `${selected.size} selected`;
+    const remove = root.querySelector("#sel-delete");
+    if (remove) {
+      const writable = loaded.filter(i => selected.has(i.id) && ["iso", "god"].includes(i.kind) && !deletionBlock(i));
+      remove.disabled = !selected.size || writable.length !== selected.size;
+      remove.title = remove.disabled ? "Select only visible, writable copies" : "Review the exact paths before deleting";
+    }
     const chk = root.querySelector("#sel-check");
     if (chk) { chk.disabled = selected.size !== 1; chk.title = selected.size === 1 ? "" : "Select one ISO to check"; }
   };
@@ -177,7 +198,7 @@ export async function render(root, ctx, idArg) {
     $("#add-path").onclick = async () => {
       const f = await chooseFolder();
       if (!f) return;
-      try { await api(`/api/libraries/${id}/paths`, { body: { path: f.path || "", label: f.label, writable: f.writable, remote: f.remote } }); await reload(); shell(); }
+      try { await api(`/api/libraries/${id}/paths`, { body: { path: f.path || "", label: f.label, writable: lib.kind!=="archive" && f.writable, remote: f.remote } }); await reload(); shell(); }
       catch (e) { toast(e.message, "err"); }
     };
     root.querySelectorAll("[data-primary]").forEach((b) => (b.onclick = async () => {
@@ -205,6 +226,7 @@ export async function render(root, ctx, idArg) {
       title: `${OPS[b.dataset.op].label} — ${selected.size} game${selected.size === 1 ? "" : "s"}`,
       onStarted: (job) => { selected.clear(); ctx.openJob(job); },
     })));
+    $("#sel-delete")?.addEventListener("click", () => removeDialog(lib, [...selected], ctx));
     $("#sel-check")?.addEventListener("click", () => checkDialog([...selected][0]));
     $("#sel-send")?.addEventListener("click", () => openSend({
       items: [...selected].map((item_id) => ({ library_id: id, item_id })), title: `Send ${selected.size} game${selected.size === 1 ? "" : "s"} to…`,

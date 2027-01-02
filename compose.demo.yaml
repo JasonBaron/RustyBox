@@ -1,0 +1,16 @@
+# Run alone, never layer this file over a live deployment.
+services:
+  demo:
+    image: "${RUSTYBOX_IMAGE:-local/rustybox:0.16.0-alpha.7}"
+    platform: linux/amd64
+    pull_policy: "${RUSTYBOX_PULL_POLICY:-never}"
+    init: true
+    read_only: true
+    tmpfs:
+      - /config
+      - /tmp
+    environment:
+      RUSTYBOX_MOCK: "true"
+      RUSTYBOX_TLS_BIND: "off"
+    ports:
+      - "127.0.0.1:${RUSTYBOX_DEMO_PORT:-18088}:8080"
