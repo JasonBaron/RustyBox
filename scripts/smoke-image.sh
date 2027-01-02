@@ -8,6 +8,9 @@ version=$(awk -F'"' '/^version = / {print $2; exit}' Cargo.toml)
 [[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image") == "$revision" ]] || {
   echo "Unexpected image revision" >&2; exit 1;
 }
+[[ $(docker image inspect --format '{{.Config.User}}' "$image") == "1000:1000" ]] || {
+  echo "Expected non-root RustyBox runtime" >&2; exit 1;
+}
 container=
 cleanup() {
   if [[ -n $container ]]; then docker rm -fv "$container" >/dev/null; fi
@@ -16,6 +19,7 @@ trap cleanup EXIT
 start() {
   container=$(docker run -d --network none --read-only --tmpfs /config --tmpfs /tmp \
     -e RUSTYBOX_TLS_BIND=off -e RUSTYBOX_MOCK=true "$@" "$image")
+  docker exec "$container" sh -ec 'test "$(id -u)" = 1000 && test -w /config && test -w /tmp'
   for attempt in {1..30}; do
     if docker exec "$container" rustybox healthcheck >/dev/null 2>&1; then return; fi
     sleep 1

@@ -1,9 +1,24 @@
 // Rebuild offline with Node, librsvg and ImageMagick. No third-party artwork.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { accessSync, constants, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 const output = fileURLToPath(new URL("../web/app-covers/", import.meta.url));
-mkdirSync(output, {recursive:true});
+// Resolve only system and standard Homebrew installs. Never search the caller's PATH.
+const binDirs = ["/usr/bin", "/opt/homebrew/bin", "/usr/local/bin"];
+export function findTool(name, check = accessSync) {
+  if (!["rsvg-convert", "magick"].includes(name)) throw new Error("Unsupported artwork tool");
+  for (const dir of binDirs) {
+    const path = join(dir, name);
+    try {
+      check(path, constants.X_OK);
+      return path;
+    } catch (error) {
+      if (error.code !== "ENOENT" && error.code !== "EACCES") throw error;
+    }
+  }
+  throw new Error("Install " + name + " in " + binDirs.join(", "));
+}
 const svg = ([name,title,kind,c,base,sz,icon])=>`<svg width="1024" height="640" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 640">
 <defs>
 <radialGradient id="bg" cx=".5" cy=".35" r=".65"><stop stop-color="${base}"/><stop offset="1" stop-color="#091223"/></radialGradient>
@@ -151,11 +166,18 @@ for (const [name,kind,icon,alias] of additional) {
   const size = Math.min(68,Math.floor(660/name.length));
   covers.push({row:[name,name,kind,color,base,size,icons[icon]], aliases:alias?.split("|") || []});
 }
-const catalog = covers.map(({row,aliases})=>{
-  const [name,,kind] = row;
-  const id = name.toLowerCase().replace(/[^a-z0-9]/g,"");
-  const rendered = execFileSync("rsvg-convert",["-z","2"],{input:svg(row),maxBuffer:8*1024*1024});
-  execFileSync("magick",["-","-resize","1024x640!","-crop","900x600+0+0","+repage","-depth","8","-strip","-quality","94",output+id+".webp"],{input:rendered});
-  return {id,name,kind,aliases};
-});
-writeFileSync(output+"catalog.json",JSON.stringify(catalog,null,2)+"\n");
+export function generate(directory, run = execFileSync, resolve = findTool) {
+  const render = resolve("rsvg-convert");
+  const convert = resolve("magick");
+  const env = { PATH: binDirs.join(":") };
+  mkdirSync(directory, {recursive:true});
+  const catalog = covers.map(({row,aliases})=>{
+    const [name,,kind] = row;
+    const id = name.toLowerCase().replace(/[^a-z0-9]/g,"");
+    const rendered = run(render,["-z","2"],{env, input:svg(row),maxBuffer:8*1024*1024});
+    run(convert,["-","-resize","1024x640!","-crop","900x600+0+0","+repage","-depth","8","-strip","-quality","94",join(directory, id+".webp")],{env, input:rendered});
+    return {id,name,kind,aliases};
+  });
+  writeFileSync(join(directory, "catalog.json"),JSON.stringify(catalog,null,2)+"\n");
+}
+if (import.meta.main) generate(output);

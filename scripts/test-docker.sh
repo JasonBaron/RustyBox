@@ -26,4 +26,5 @@ docker run --rm \
     node tests/first_run.mjs
     node tests/content_health.mjs
     node tests/app_artwork.mjs
+    node tests/artwork_generator.mjs
   '

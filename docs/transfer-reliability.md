@@ -197,19 +197,24 @@ sandbox to inspect. Diagnostics use a fresh FTP session per independent operatio
 except the explicitly labelled control-channel synchronization test. Run with other
 console transfers idle. Python 3.9+ is sufficient; the script has no dependencies.
 
+The helper defaults to explicit FTPS with certificate verification and encrypted data.
+For an Aurora server that only supports plain FTP, use `--allow-plain-ftp` on a trusted LAN.
+Credentials and file contents travel in clear text in this mode. A failed TLS connection
+never triggers a downgrade. This option only affects the diagnostic script.
+
 On the Mac, use the absolute checkout path and your server login.
 
 ```bash
-scp /path/to/RustyBox/scripts/probe-console-ftp.py user@server.example.org:/tmp/probe-console-ftp.py
+scp /path/to/RustyBox/scripts/probe-console-ftp.py user@server.example.org:probe-console-ftp.py
 ```
 
 On the server, run as the account that owns `.netrc`. Replace the example address with the console address.
 
 ```bash
-python3 /tmp/probe-console-ftp.py --host 192.0.2.10 --write-tests --test-parent /Hdd1 --report /tmp/rustybox-ftp-capabilities.json
+python3 ~/probe-console-ftp.py --host 192.0.2.10 --allow-plain-ftp --write-tests --test-parent /Hdd1
 ```
 
-The report is checkpointed after each test. Unsupported optional commands are
+A unique private report is checkpointed under `~/.rustybox/reports/` after each test. Use `--report` to choose a different path. Unsupported optional commands are
 expected; required failures or cleanup failures produce a nonzero exit code.
 The helper was exercised against an isolated Python FTP server rejecting REST but
 supporting APPE, with required-operation success, cleanup and pre-existing-content

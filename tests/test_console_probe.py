@@ -2,6 +2,10 @@
 import importlib.util
 import json
 import logging
+import os
+import ssl
+from types import SimpleNamespace
+from unittest import mock
 from pathlib import Path
 import subprocess
 import sys
@@ -42,7 +46,7 @@ class ConsoleProbeTests(unittest.TestCase):
         self.thread = threading.Thread(target=serve)
         self.thread.start()
         self.report = self.root / 'report.json'
-        self.command = [sys.executable, str(SCRIPT), '--host', '127.0.0.1', '--port', str(self.server.socket.getsockname()[1]), '--netrc', str(credentials), '--timeout', '2', '--report', str(self.report)]
+        self.command = [sys.executable, str(SCRIPT), '--allow-plain-ftp', '--host', '127.0.0.1', '--port', str(self.server.socket.getsockname()[1]), '--netrc', str(credentials), '--timeout', '2', '--report', str(self.report)]
 
     def tearDown(self):
         self.stop.set()
@@ -77,6 +81,98 @@ class ConsoleProbeTests(unittest.TestCase):
         result = subprocess.run(self.command + ['--write-tests', '--test-parent', '/Hdd1/../games'], text=True, capture_output=True, timeout=5)
         self.assertEqual(result.returncode, 2)
         self.assertFalse(self.report.exists())
+
+
+    def test_secure_default_refuses_plain_listener_before_login(self):
+        cmd = [arg for arg in self.command if arg != '--allow-plain-ftp']
+        result = subprocess.run(cmd, text=True, capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 1)
+        report = json.loads(self.report.read_text())
+        self.assertEqual(report['transport'], 'ftps')
+        self.assertEqual(report['summary']['required_failed'], 1)
+        self.assertEqual(len(report['tests']), 1)
+        self.assertNotIn('temporary-test-password', result.stdout + self.report.read_text())
+
+    def test_explicit_report_is_private_and_ignores_old_temporary_name(self):
+        old = self.root / 'report.json.tmp'
+        old.symlink_to(self.root / 'netrc')
+        credentials = (self.root / 'netrc').read_bytes()
+        self.report.write_text('old report')
+        self.report.chmod(0o644)
+        result = subprocess.run(self.command, text=True, capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(json.loads(self.report.read_text())['transport'], 'ftp')
+        self.assertEqual(self.report.stat().st_mode & 0o777, 0o600)
+        self.assertEqual((self.root / 'netrc').read_bytes(), credentials)
+        self.assertTrue(old.is_symlink())
+
+    def test_refuse_report_links_and_credentials_before_contact(self):
+        target = self.root / 'other'
+        target.write_text('keep')
+        self.report.symlink_to(target)
+        for path in (self.report, self.root / 'netrc'):
+            result = subprocess.run(self.command[:-1] + [str(path)], text=True,
+                                    capture_output=True, timeout=5)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn('regular report path', result.stderr)
+        self.assertEqual(target.read_text(), 'keep')
+        self.assertTrue(self.report.is_symlink())
+
+    def test_private_default_reports_do_not_collide(self):
+        for _ in range(2):
+            result = subprocess.run(self.command[:-2], text=True, capture_output=True,
+                                    env=dict(os.environ, HOME=str(self.root)), timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout)
+        folder = self.root / '.rustybox' / 'reports'
+        self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(len(list(folder.glob('ftp-*.json'))), 2)
+
+
+class ProbeUnitTests(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location('probe', SCRIPT)
+        self.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.module)
+        args = SimpleNamespace(host='localhost', port=21, timeout=2, test_parent='/Hdd1',
+                               allow_plain_ftp=False, payload_mib=1, write_tests=False)
+        self.probe = self.module.Probe(args, ('user', '', 'test-only'))
+
+    def test_verified_tls_before_data_commands(self):
+        with mock.patch.object(self.module.ftplib, 'FTP_TLS') as factory:
+            with self.probe.session() as client:
+                ctx = factory.call_args.kwargs['context']
+                self.assertTrue(ctx.check_hostname)
+                self.assertEqual(ctx.verify_mode, ssl.CERT_REQUIRED)
+                self.assertEqual(client.method_calls, [
+                    mock.call.connect('localhost', 21),
+                    mock.call.login('user', 'test-only', '', secure=True),
+                    mock.call.prot_p(),
+                ])
+            client.close.assert_called_once()
+
+    def test_failed_checkpoint_preserves_prior_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / 'report.json'
+            self.probe.args.report = report
+            report.write_text('last checkpoint')
+            self.probe.report['invalid'] = object()
+            with self.assertRaises(TypeError):
+                self.probe.save()
+            self.assertEqual(report.read_text(), 'last checkpoint')
+            self.assertEqual(list(Path(directory).iterdir()), [report])
+
+    def test_readback_catches_same_length_changes(self):
+        with mock.patch.object(self.probe, 'read', return_value=b'bad'):
+            with self.assertRaisesRegex(AssertionError, 'SHA256'):
+                self.probe.verify('payload.bin', b'abc')
+
+    def test_checksum_requires_full_token(self):
+        self.probe.created = True
+        with mock.patch.object(self.probe, 'command', return_value='211 CRC ABCD1234'):
+            self.assertTrue(self.probe.checksum('XCRC', 'abcd1234')['matches'])
+        with mock.patch.object(self.probe, 'command', return_value='211 CRC ABCD12340'):
+            with self.assertRaises(AssertionError):
+                self.probe.checksum('XCRC', 'ABCD1234')
 
 
 if __name__ == '__main__':

@@ -1,13 +1,14 @@
 // Run with: node tests/job_follower.mjs
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { setImmediate } from 'node:timers/promises';
+import { followJob, transferOptions, transferValues } from '../web/js/jobs.js';
 
 let resolveApi;
 let requested;
-globalThis.testApi = (url) => new Promise(resolve => { requested = url; resolveApi = resolve; });
-const source = (await readFile(new URL('../web/js/jobs.js', import.meta.url), 'utf8'))
-  .replace('import { api, esc, fmtBytes } from "./util.js";', 'const api = globalThis.testApi; const esc = String; const fmtBytes = String;');
-const { followJob, transferOptions, transferValues } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+globalThis.fetch = (url) => new Promise(resolve => {
+  requested = url;
+  resolveApi = data => resolve(Response.json(data));
+});
 const eligible = {actions:{artwork:true},entries:[{title_id:"ABCDEF12",cover_rom:7,retry_bytes:123},{title_id:"ABCDEF12",cover_rom:7}]};
 assert.match(transferOptions(eligible), /1 matched title\./);
 assert.match(transferOptions(eligible), /24 hours/);
@@ -35,7 +36,7 @@ const container = { querySelector(selector) {
 const snapshot = {job:{title:'Test',status:'running',step:'Copying',pct:10},from:200,next:201,events:[{type:'log',msg:'Hello'}]};
 let follower = followJob(1, container);
 resolveApi(snapshot);
-await Promise.resolve();
+await setImmediate();
 assert.equal(streams[0].url, '/api/jobs/1/events?from=201');
 streams[0].onmessage({lastEventId:'202',data:JSON.stringify({
   type:'upload',file:'Data0002',item:'1 of 2 · Mafia II',attempt:1,rate:4194304,
@@ -60,7 +61,7 @@ assert.equal(timers.size, 0);
 
 follower = followJob(2, container);
 resolveApi(snapshot);
-await Promise.resolve();
+await setImmediate();
 streams[1].onmessage({lastEventId:'212',data:JSON.stringify({type:'step',msg:'Latest'})});
 streams[1].onerror();
 const catchingUp = timers.get(1)();
@@ -76,7 +77,7 @@ let finished = 0;
 follower = followJob(3,container,{onEnd:()=>finished++});
 resolveApi({...snapshot,job:{...snapshot.job,status:'done'},log_expired:false,
   earlier:[{type:'step',msg:'Early step'},{type:'log',msg:'First file verified'}]});
-await Promise.resolve();
+await setImmediate();
 assert.equal(finished,1);
 let exported;
 globalThis.document = {createElement:()=>({click(){}})};

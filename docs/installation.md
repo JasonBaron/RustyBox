@@ -21,6 +21,8 @@ RUSTYBOX_PULL_POLICY=always
 
 ### Build from the public source archive
 
+The current source builds `local/rustybox:0.16.0-alpha.8`. The saved image example below uses the published Alpha 7 bundle.
+
 Verify the SHA-256 against the published checksum, unzip the source and enter the extracted directory. Run the [Docker build and deployment steps](../README.md#deploy-with-docker-compose). The build downloads Rust dependencies, Debian packages and pinned abgx360 source. Keep the source separate from persistent data. For Portainer, build on the target node before adding the stack.
 
 ### Load a saved image
@@ -43,10 +45,25 @@ tar -xzf rustybox-0.16.0-alpha.7-source.tar.gz
 cd rustybox-0.16.0-alpha.7
 ```
 
+## Non-root setup
+
+Alpha 8 defaults to UID and GID 1000. Create writable bind directories before running Compose. For the default config path, run `mkdir -p -m 700 config` as the intended owner. If that user's numeric IDs differ, set `RUSTYBOX_PUID` and `RUSTYBOX_PGID` in the standalone stack's private `.env` to the values of `id -u` and `id -g`. The full stack uses `PUID` and `PGID`. Older Compose files need an explicit `user: "UID:GID"` on the RustyBox service for custom IDs.
+
+Before moving from Alpha 7, stop RustyBox and [back up its config](#upgrade-and-rollback). Check the owner of the config directory, existing database files, writable destinations and conversion scratch. Grant the chosen account access only to its own writable paths. Keep game sources read-only. Verify the mounts without starting the app by running the following with your updated Compose file.
+
+```bash
+docker compose run --rm --no-deps --entrypoint sh rustybox -ec '
+  id
+  test "$(id -u)" -ne 0
+  test -w /config
+  if test -d /scratch; then test -w /scratch; fi
+'
+```
+
 ## Fresh installation
 
 1. Pick one persistent installation directory. Keep the same Compose project and config path across upgrades. For a local build or an offline image, use the source folder’s `compose.yaml`. For registry pulls, use the registry file described above.
-2. By default the server writes to `./config`. To use another location, set `RUSTYBOX_CONFIG_PATH` in a private `.env` file to a dedicated absolute host path. For a large library, map a separate writable path to `/scratch` and set `RUSTYBOX_TEMP_DIR=/scratch`. Review peak temporary space for each transfer.
+2. Follow [non-root setup](#non-root-setup) for nightly builds. By default the server writes to `./config`. To use another location, set `RUSTYBOX_CONFIG_PATH` in a private `.env` file to a dedicated absolute host path. For a large library, map a separate writable path to `/scratch` and set `RUSTYBOX_TEMP_DIR=/scratch`. Review peak temporary space for each transfer.
 3. For Xbox only, leave both sources unset. For local games, follow the overlay steps below and keep both files in every Compose command. For direct RomM access set all three variables below. Keep credentials outside source control and restrict the permissions on `.env`.
 4. In the persistent directory run the commands below.
 
@@ -100,6 +117,8 @@ Open **Dashboard → Add local library**. Select the matching type and add the p
 Scan the library and confirm the title in **Games**. Use **Console** to compare it with the Xbox. Give writable access only to dedicated destinations. See [configuration](configuration.md) for file ownership, [drive agent](drives-and-import.md) for remote disks and [USB tools](usb-and-extras.md) for optional devices.
 
 ### Komodo
+
+For Alpha 8, check [directory ownership](#non-root-setup) on the managed host first.
 
 For an existing Git-backed stack, use a registry image with `pull_policy: always` or load the matching local image on the managed Docker host. Update only the RustyBox image in the linked Compose source, leaving the project name, volumes and environment unchanged. Pull the linked repo in Komodo and confirm the expected revision.
 

@@ -1,7 +1,7 @@
 # Run alone, never layer this file over a live deployment.
 services:
   demo:
-    image: "${RUSTYBOX_IMAGE:-local/rustybox:0.16.0-alpha.7}"
+    image: "${RUSTYBOX_IMAGE:-local/rustybox:0.16.0-alpha.8}"
     platform: linux/amd64
     pull_policy: "${RUSTYBOX_PULL_POLICY:-never}"
     init: true

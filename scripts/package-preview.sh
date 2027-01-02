@@ -18,7 +18,7 @@ mkdir -p dist
 stage=$(mktemp -d dist/.preview.XXXXXXXX)
 mkdir "$stage/source" "$stage/bundle"
 git archive --prefix="$base/" "$revision" -- \
-  Cargo.toml Cargo.lock Dockerfile compose.yaml compose.ghcr.yaml compose.full.yaml compose.local.yaml compose.demo.yaml .env.example .dockerignore .gitignore .github/FUNDING.yml .github/workflows/container.yml \
+  Cargo.toml Cargo.lock .coveragerc Dockerfile compose.yaml compose.ghcr.yaml compose.full.yaml compose.local.yaml compose.demo.yaml .env.example .dockerignore .gitignore .github/FUNDING.yml .github/workflows/container.yml \
   LICENSE README.md SECURITY.md .github/ISSUE_TEMPLATE data docs Images scripts src tests web | tar -xf - -C "$stage/source"
 bundle="$stage/bundle"
 printf '%s\n' "$revision" > "$bundle/REVISION"

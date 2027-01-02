@@ -54,7 +54,7 @@ Most things are set in the web interface (Settings, Wanted → Setup, Console, L
 
 ## USB tools (Bad Avatar sticks, formatting, backups)
 
-These need the host's USB devices. Either run the container privileged (`privileged: true`), or pass one stick through (`devices: ["/dev/sdb:/dev/sdb"]`). RustyBox only ever offers removable USB sticks it detects, asks you to type the device path back, and never touches the Xbox's own drive. See [USB and extras](usb-and-extras.md).
+The default non-root container cannot mount or format raw devices. Use a dedicated host-side workflow for those operations and mount only the prepared folder with write access. RustyBox only ever offers removable USB sticks it detects, asks you to type the device path back, and never touches the Xbox's own drive. See [USB and extras](usb-and-extras.md).
 
 ## Health check
 

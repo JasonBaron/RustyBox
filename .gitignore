@@ -45,6 +45,10 @@ GEMINI.md
 Thumbs.db
 
 # Python diagnostic tooling
+/.coverage
+/.coverage.*
+/coverage.xml
+/lcov.info
 __pycache__/
 *.pyc
 

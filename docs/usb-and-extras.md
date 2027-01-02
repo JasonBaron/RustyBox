@@ -16,7 +16,7 @@ RustyBox only ever offers **removable USB sticks**. A hard disk (such as the Xbo
 
 A stick can't be built without a payload; the page says what is missing. The exploit is **not persistent**: re-run it each time the console boots.
 
-Formatting and mounting need root and the host's USB device: run the container privileged or pass the stick through (see `compose.yaml`). On a desktop where the stick is already mounted as FAT32, building onto it needs no root.
+Formatting and mounting need root and device access. Prepare the stick on the host before using the default non-root container. On a desktop where the stick is already mounted as FAT32, building onto it needs no root.
 
 ## Backups
 

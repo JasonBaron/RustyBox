@@ -13,8 +13,10 @@ import json
 import netrc
 from pathlib import Path
 import posixpath
-import random
 import re
+import secrets
+import ssl
+import tempfile
 import time
 import uuid
 import zlib
@@ -26,9 +28,9 @@ class Probe:
         self.root = args.test_parent.rstrip('/') + '/RustyBoxProbe-' + uuid.uuid4().hex[:16]
         self.created = False
         self.files, self.dirs = set(), set()
-        self.payload = random.Random(360).randbytes(args.payload_mib * 1048576)
+        self.payload = secrets.token_bytes(args.payload_mib * 1048576)
         self.report = {
-            'schema': 1, 'host': args.host, 'port': args.port,
+            'schema': 1, 'transport': 'ftp' if args.allow_plain_ftp else 'ftps', 'host': args.host, 'port': args.port,
             'started': datetime.datetime.now(datetime.timezone.utc).isoformat(),
             'write_tests': args.write_tests, 'sandbox': self.root if args.write_tests else None,
             'payload_bytes': len(self.payload), 'tests': [],
@@ -37,21 +39,35 @@ class Probe:
 
     @contextlib.contextmanager
     def session(self):
-        ftp = ftplib.FTP(timeout=self.args.timeout)
+        # Explicit FTPS protects both control and data. Never retry a TLS failure in clear text.
+        ftp = ftplib.FTP_TLS(timeout=self.args.timeout, context=ssl.create_default_context())
         try:
             ftp.connect(self.args.host, self.args.port)
             user, account, password = self.auth
-            ftp.login(user, password, account or '')
+            secure = not self.args.allow_plain_ftp
+            ftp.login(user, password, account or '', secure=secure)
+            if secure:
+                ftp.prot_p()
             yield ftp
         finally:
             ftp.close()  # Never reuse a channel after an unsupported/data-transfer probe.
 
     def save(self):
-        path = Path(self.args.report).expanduser().resolve()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temp = path.with_suffix(path.suffix + '.tmp')
-        temp.write_text(json.dumps(self.report, indent=2) + '\n')
-        temp.replace(path)
+        path = self.args.report
+        if path.is_symlink():
+            raise ValueError('Refusing to write a report through a symlink')
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # Exclusive creation, mode 0600, same filesystem for atomic replacement.
+        stream = tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent,
+                                             delete=False)
+        temp = Path(stream.name)
+        try:
+            with stream:
+                json.dump(self.report, stream, indent=2)
+                stream.write('\n')
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)
 
     def run(self, name, callback, required=False):
         started = time.monotonic()
@@ -292,7 +308,8 @@ class Probe:
             self.run('RETR exact binary readback', lambda: self.verify('payload.bin', self.payload), required=True)
             self.run('LIST after CWD', self.listing, required=True)
             self.run('XCRC absolute path', lambda: self.checksum('XCRC', f'{zlib.crc32(self.payload):08X}'))
-            self.run('SITE MD5HASH absolute path', lambda: self.checksum('SITE MD5HASH', hashlib.md5(self.payload).hexdigest()))
+            # Compare the legacy FTP response only. Required verification compares every byte.
+            self.run('SITE MD5HASH absolute path', lambda: self.checksum('SITE MD5HASH', hashlib.md5(self.payload, usedforsecurity=False).hexdigest()))
             self.run('SIZE', lambda: self.command('SIZE ' + self.path('payload.bin')))
             self.run('MDTM', lambda: self.command('MDTM ' + self.path('payload.bin')))
             self.run('STAT file', lambda: self.command('STAT ' + self.path('payload.bin')))
@@ -340,7 +357,7 @@ class Probe:
             print('\nSummary: ' + json.dumps(self.report['summary']), flush=True)
             self.report['finished'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
             self.save()
-            print('\nJSON report: ' + str(Path(self.args.report).expanduser().resolve()), flush=True)
+            print('\nJSON report: ' + str(self.args.report.absolute()), flush=True)
 
     def _verify_resume_read(self):
         offset = len(self.payload) // 2
@@ -359,17 +376,27 @@ def main():
     parser.add_argument('--payload-mib', type=int, choices=range(1, 17), default=1)
     parser.add_argument('--test-parent', default='/Hdd1')
     parser.add_argument('--write-tests', action='store_true', help='Enable writes and deletes exclusively inside a new unique test directory')
-    parser.add_argument('--report', default='/tmp/rustybox-ftp-capabilities.json')
+    parser.add_argument('--allow-plain-ftp', action='store_true',
+                        help='Use unencrypted FTP for Aurora on a trusted LAN only')
+    parser.add_argument('--report', type=Path)
     args = parser.parse_args()
     if not 1 <= args.timeout <= 120:
         parser.error('--timeout must be between 1 and 120 seconds')
     if not args.test_parent.startswith('/') or '\\' in args.test_parent or any(part in ('.', '..') for part in args.test_parent.split('/')) or any(ord(c) < 32 for c in args.test_parent):
         parser.error('--test-parent must be an absolute console directory without traversal or control characters')
     args.test_parent = posixpath.normpath(args.test_parent)
-    auth = netrc.netrc(args.netrc).authenticators(args.host)
+    credentials = Path(args.netrc).expanduser() if args.netrc else Path.home() / '.netrc'
+    args.report = (args.report or Path.home() / '.rustybox' / 'reports'
+                   / f'ftp-{uuid.uuid4().hex}.json').expanduser()
+    if args.report.is_symlink() or args.report.resolve() == credentials.resolve():
+        parser.error('Choose a regular report path separate from the credentials file')
+    auth = netrc.netrc(str(credentials) if args.netrc else None).authenticators(args.host)
     if not auth:
         parser.error(f'No .netrc entry for {args.host}')
+    if args.allow_plain_ftp:
+        print('Warning: FTP sends credentials and data in clear text. Use a trusted LAN only.')
     probe = Probe(args, auth)
+    probe.save()  # Validate report access before contacting the console.
     probe.execute()
     raise SystemExit(1 if any(t['required'] and t['status'] != 'passed' for t in probe.report['tests']) else 0)
 

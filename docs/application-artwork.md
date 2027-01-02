@@ -32,4 +32,4 @@ For package availability check **Homebrew → Refresh catalogs**. The [ConsoleMo
 
 ## Maintaining the set
 
-Edit [the generator](../scripts/app-covers.mjs) and run `node scripts/app-covers.mjs` with Node, librsvg and ImageMagick installed. Review the rendered names and run `node tests/app_artwork.mjs`. The [manifest](../web/app-covers/catalog.json) and WebP files ship with the embedded web assets. Normal builds and the running service do not need the generator or internet access for the cover set.
+Edit [the generator](../scripts/app-covers.mjs) and run `node scripts/app-covers.mjs` with Node 24, librsvg and ImageMagick installed. The generator only searches `/usr/bin`, `/opt/homebrew/bin` and `/usr/local/bin`. Review the rendered names and run `node tests/app_artwork.mjs`. The [manifest](../web/app-covers/catalog.json) and WebP files ship with the embedded web assets. Normal builds and the running service do not need the generator or internet access for the cover set.

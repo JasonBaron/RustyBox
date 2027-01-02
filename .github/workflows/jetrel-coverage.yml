@@ -61,14 +61,39 @@ jobs:
       - name: Measure browser code for SonarQube
         run: |
           docker run --rm -v "$PWD:/src:ro" -w /src node:24-bookworm-slim \
-            node --test --experimental-test-coverage --test-coverage-include='web/js/**/*.js' \
+            node --test --experimental-test-coverage --test-coverage-include='web/js/**/*.js' --test-coverage-include='scripts/*.mjs' \
             --test-reporter=spec --test-reporter-destination=stderr \
             --test-reporter=lcov --test-reporter-destination=stdout tests/*.mjs > lcov.info
-          grep -q '^SF:web/js/' lcov.info
+          grep -q '^SF:web/js/jobs.js$' lcov.info
+          grep -q '^SF:scripts/app-covers.mjs$' lcov.info
           grep -q '^DA:' lcov.info
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: jetrel-coverage-javascript
           path: ./lcov.info
+          if-no-files-found: error
+          retention-days: 14
+
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Measure FTP diagnostics including child processes
+        run: |
+          python3 -m venv "$RUNNER_TEMP/probe"
+          source "$RUNNER_TEMP/probe/bin/activate"
+          python -m pip install pyftpdlib==2.2.0 coverage==7.10.7
+          coverage run -m unittest discover -s tests -p test_console_probe.py -v
+          coverage combine
+          coverage report --fail-under=85
+          coverage xml
+          grep -q 'filename="scripts/probe-console-ftp.py"' coverage.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: jetrel-coverage-python
+          path: ./coverage.xml
           if-no-files-found: error
           retention-days: 14

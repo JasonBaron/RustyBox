@@ -43,6 +43,8 @@ ENV RUSTYBOX_BIND=0.0.0.0:8080 \
     RUSTYBOX_TLS_BIND=0.0.0.0:8443 \
     RUSTYBOX_CONFIG_DIR=/config
 
+RUN install -d -m 0700 -o 1000 -g 1000 /config
+USER 1000:1000
 VOLUME ["/config"]
 EXPOSE 8080 8443
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["rustybox", "healthcheck"]

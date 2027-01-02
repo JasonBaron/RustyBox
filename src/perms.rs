@@ -1,7 +1,7 @@
 //! Who owns the files RustyBox creates, and who may change them.
 //!
-//! The container runs as root (it has to, to reach the drive and mount sticks), so anything it
-//! creates would otherwise be root-only. Three settings fix that, read from the environment:
+//! The standard container uses an unprivileged user. These settings control file creation
+//! where the running user has permission to change ownership and mode:
 //!
 //! * `RUSTYBOX_PUID` / `RUSTYBOX_PGID`: the owner and group new files are given.
 //! * `RUSTYBOX_UMASK`: which permission bits to withhold (default `002` once an owner is set,

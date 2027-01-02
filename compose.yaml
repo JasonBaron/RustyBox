@@ -2,7 +2,7 @@
 # See docs/installation.md for Portainer, RomM, upgrades and rollback.
 services:
   rustybox:
-    image: "${RUSTYBOX_IMAGE:-local/rustybox:0.16.0-alpha.7}"
+    image: "${RUSTYBOX_IMAGE:-local/rustybox:0.16.0-alpha.8}"
     platform: linux/amd64
     pull_policy: "${RUSTYBOX_PULL_POLICY:-never}"
     restart: unless-stopped
@@ -12,6 +12,7 @@ services:
         max-size: "10m"
         max-file: "3"
     init: true
+    user: "${RUSTYBOX_PUID:-1000}:${RUSTYBOX_PGID:-1000}"
     stop_grace_period: 30s
     ports:
       - "127.0.0.1:${RUSTYBOX_PORT:-8088}:8080"
@@ -33,6 +34,3 @@ services:
       RUSTYBOX_ROMM_ROOT: "${RUSTYBOX_ROMM_ROOT:-/data/library}"
       RUSTYBOX_ROMM_URL: "${RUSTYBOX_ROMM_URL:-}"
       RUSTYBOX_ROMM_TOKEN: "${RUSTYBOX_ROMM_TOKEN:-}"
-      # To control ownership of newly created library files, set these together.
-      # RUSTYBOX_PUID: "1000"
-      # RUSTYBOX_PGID: "1000"

@@ -2,7 +2,8 @@
 # Resolve examples only. Never start services or render the operator's .env.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-unset COMPOSE_PROFILES COMPOSE_FILE
+unset COMPOSE_PROFILES COMPOSE_FILE RUSTYBOX_PUID RUSTYBOX_PGID
+export PUID=1201 PGID=1202
 export STACK_ROOT=/tmp/rustybox-check DB_PASSWORD=test-db DB_ROOT_PASSWORD=test-root
 export ROMM_AUTH_SECRET_KEY=test-key RUSTYBOX_AUTH_USER=test RUSTYBOX_AUTH_PASSWORD=test-only
 export RUSTYBOX_ROMM_TOKEN='' IGDB_CLIENT_ID='' IGDB_CLIENT_SECRET=''
@@ -27,6 +28,7 @@ assert all(p.get("host_ip")=="127.0.0.1" for s in services.values() for p in s.g
 assert not services["romm-db"].get("ports")
 rb=services["rustybox"]
 assert rb["environment"]["RUSTYBOX_ROMM_MODE"]=="api"
+assert rb["user"] == "1201:1202"
 assert {v["target"] for v in rb["volumes"]}=={"/config","/scratch","/data/rustybox"}
 print(profile,"OK",len(services),"services")
 ' "$profile"
@@ -65,6 +67,7 @@ if mode == "demo":
     assert env["RUSTYBOX_MOCK"] == "true" and service["read_only"]
     assert not mounts and set(service["tmpfs"]) == {"/config", "/tmp"}
 else:
+    assert service["user"] == "1000:1000"
     assert "/config" in mounts and "RUSTYBOX_MOCK" not in env
     assert (env["RUSTYBOX_ROMM_MODE"]=="api" and bool(env["RUSTYBOX_ROMM_TOKEN"])) == (mode in ("combined","romm"))
     assert ("/data/games" in mounts) == (mode in ("local","combined"))
@@ -85,6 +88,7 @@ services = json.load(sys.stdin)["services"]
 assert set(services) == {"rustybox"}
 rb = services["rustybox"]
 assert rb["image"] == "ghcr.io/jasonbaron/rustybox:" + sys.argv[1]
+assert rb["user"] == "1000:1000"
 assert rb["pull_policy"] == "always" and rb["platform"] == "linux/amd64"
 assert rb["ports"][0]["host_ip"] == "127.0.0.1"
 assert {v["target"] for v in rb["volumes"]} == {"/config"}

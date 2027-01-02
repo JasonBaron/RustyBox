@@ -2,7 +2,7 @@
 
 # RustyBox for Xbox 360
 
-**0.16.0-alpha.7 · Community prerelease · Linux AMD64 · Docker**
+**0.16.0-alpha.8 · Development build · Linux AMD64 · Docker**
 
 **Start with just an Xbox.** Connect to Aurora and scan the console without setting up a library. Add local folders, RomM or both whenever you want to send games. ROMarr is optional.
 
@@ -23,6 +23,8 @@ I started out repasting my 360 and ended up trying to solve a very specific prob
 **My only console runs PeerPressure with Aurora.** I especially want feedback from anyone with an RGH or JTAG console, a different dashboard, or USB storage. This is an alpha. Back up your configuration and start with one noncritical title.
 
 ## Deploy with Docker Compose
+
+**Testing Alpha 8?** The nightly image runs as UID/GID 1000 by default. Follow the [non-root setup](docs/installation.md#non-root-setup) before switching an existing stack. The quick start below uses the published release.
 
 Use the [prebuilt Docker image](https://github.com/JasonBaron/RustyBox/pkgs/container/rustybox) on Linux AMD64. For a fresh install, run these commands in an empty directory with Docker and the Compose plugin installed. The server keeps your settings in `./config` and listens on `127.0.0.1:8088`.
 
@@ -46,11 +48,12 @@ Already running RustyBox? [Back up the config](docs/installation.md#upgrade-and-
 <details>
 <summary>Build locally or use the offline image</summary>
 
-Use the Alpha 7 source directory with Docker Engine and the Compose plugin on Linux AMD64. The first build needs internet access. If you have a saved image, [load it](docs/installation.md#load-a-saved-image) and skip the build. For an existing stack follow [upgrade and rollback](docs/installation.md#upgrade-and-rollback).
+Use the development source directory with Docker Engine and the Compose plugin on Linux AMD64. The first build needs internet access. If you have a saved image, [load it](docs/installation.md#load-a-saved-image) and skip the build. For an existing stack follow [upgrade and rollback](docs/installation.md#upgrade-and-rollback).
 
 ```bash
 set -eu
-image=local/rustybox:0.16.0-alpha.7
+image=local/rustybox:0.16.0-alpha.8
+mkdir -p -m 700 config
 revision=$(cat REVISION 2>/dev/null || git rev-parse HEAD 2>/dev/null || echo local)
 docker build --platform linux/amd64 --build-arg "RUSTYBOX_REVISION=$revision" -t "$image" .
 docker compose config --quiet
