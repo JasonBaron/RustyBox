@@ -1,0 +1,27 @@
+name: Main branch policy
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+
+permissions: {}
+
+jobs:
+  require-develop:
+    name: Require same-repository develop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Validate pull request source
+        shell: bash
+        env:
+          BASE_REPO_ID: ${{ github.event.pull_request.base.repo.id }}
+          HEAD_REPO_ID: ${{ github.event.pull_request.head.repo.id }}
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -eu
+          if [[ -z "$BASE_REPO_ID" || "$HEAD_REPO_ID" != "$BASE_REPO_ID" || "$HEAD_BRANCH" != "develop" ]]; then
+            echo "::error::Target develop for changes. Only this repository's develop branch can merge into main."
+            exit 1
+          fi
