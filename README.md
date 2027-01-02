@@ -4,11 +4,15 @@
 
 **0.16.0-alpha.8 · Development build · Linux AMD64 · Docker**
 
+[**♥ Sponsor JasonBaron**](https://github.com/sponsors/JasonBaron) · [**☕ Support WB2024, original RustyBox creator**](https://buymeacoffee.com/succinctrecords)
+
+[![Build and scans](https://github.com/JasonBaron/RustyBox/actions/workflows/container.yml/badge.svg?branch=develop)](https://github.com/JasonBaron/RustyBox/actions/workflows/container.yml?query=branch%3Adevelop) [![Coverage](https://github.com/JasonBaron/RustyBox/actions/workflows/jetrel-coverage.yml/badge.svg?branch=develop)](https://github.com/JasonBaron/RustyBox/actions/workflows/jetrel-coverage.yml?query=branch%3Adevelop) · [Build and scan details](#build-and-scan-details)
+
 **Start with just an Xbox.** Connect to Aurora and scan the console without setting up a library. Add local folders, RomM or both whenever you want to send games. ROMarr is optional.
 
 Pick a game, see which discs are already on your Xbox, and review exactly where each file will go. RustyBox can unpack a ZAR or ZIP, build a Games on Demand (GOD) package in temporary storage, transfer it over FTP and read the files back to verify them.
 
-[Alpha 7 notes](docs/alpha-7.md) · [Deploy](#deploy-with-docker-compose) · [Komodo](docs/installation.md#komodo) · [Portainer](docs/installation.md#portainer) · [RomM](docs/installation.md#romm-api) · [Roadmap](docs/roadmap.md) · [Feedback](#what-id-like-you-to-test) · [Security](SECURITY.md)
+[Alpha 8 checklist](docs/alpha-8.md) · [Alpha 7 notes](docs/alpha-7.md) · [Deploy](#deploy-with-docker-compose) · [Komodo](docs/installation.md#komodo) · [Portainer](docs/installation.md#portainer) · [RomM](docs/installation.md#romm-api) · [Roadmap](docs/roadmap.md) · [Feedback](#what-id-like-you-to-test) · [Security](SECURITY.md)
 
 ![Console showing installed games, missing discs and items needing review](Images/alpha-console.png)
 
@@ -21,6 +25,18 @@ I started out repasting my 360 and ended up trying to solve a very specific prob
 [WB2024’s original RustyBox](https://github.com/WB2024/RustyBox) gave me a starting point. I've put roughly 300–400 hours into this fork with help from AI, including work on RomM integration, transfer recovery, web and library safeguards, and testing on my own Xbox.
 
 **My only console runs PeerPressure with Aurora.** I especially want feedback from anyone with an RGH or JTAG console, a different dashboard, or USB storage. This is an alpha. Back up your configuration and start with one noncritical title.
+
+## Build and scan details
+
+| Channel | Docker image | Where to check |
+| --- | --- | --- |
+| Published preview | `ghcr.io/jasonbaron/rustybox:latest` | [Release notes](https://github.com/JasonBaron/RustyBox/releases) |
+| Development | `ghcr.io/jasonbaron/rustybox:nightly` | [Nightly builds and Trivy reports](https://github.com/JasonBaron/RustyBox/actions/workflows/container.yml?query=branch%3Adevelop) |
+| Exact build | `ghcr.io/jasonbaron/rustybox:sha-<full-commit>` | [Published images and digests](https://github.com/JasonBaron/RustyBox/pkgs/container/rustybox) |
+
+Open **Help** for your installed version and revision. Match that revision to a workflow run. The summary shows the build platform, Clippy diagnostics and separate Trivy results for the source and runtime image. [Coverage](https://github.com/JasonBaron/RustyBox/actions/workflows/jetrel-coverage.yml) runs separately. A passing build can still have open advisories.
+
+**Recorded Alpha 8 baseline** · [Build e78c451](https://github.com/JasonBaron/RustyBox/actions/runs/53315064089) passed 285 Rust and 29 browser tests. Trivy reported zero source findings, zero image secrets, zero critical and 78 high image matches across 24 distinct advisories. None of those high matches had a listed fix. See the [package breakdown and candidate checklist](docs/alpha-8.md) for context. Check the matching run for newer builds.
 
 ## Deploy with Docker Compose
 

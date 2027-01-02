@@ -40,6 +40,10 @@ const guides = [
 ];
 
 export function render(root, ctx) {
+  const {version, build, revision} = ctx.status;
+  const repo = "https://github.com/JasonBaron/RustyBox";
+  const published = /^[0-9a-f]{40}$/i.test(revision || "");
+  const checks = published ? repo + "/commit/" + revision + "/checks" : repo + "/actions/workflows/container.yml";
   const hidden = new Set(ctx.status.hidden_pages);
   const groups = ctx.groups.map(group => [group.label || "Overview",
     group.pages.filter(page => page.id !== "help").map(page =>
@@ -47,7 +51,16 @@ export function render(root, ctx) {
   root.innerHTML = `<div class="page-head"><h1>Help</h1>
     <p class="muted">Choose a task or look up a feature. Press Ctrl K or / for Quick find.</p>
     <label class="field">Search help<input type="search" placeholder="Try FTP, checksum or artwork"></label>
-    <p class="muted" role="status"></p></div><div class="help-grid"></div>`;
+    <p class="muted" role="status"></p></div><section class="card build-details">
+      <div class="row">
+        <div class="grow"><b>RustyBox ${esc([version, build, revision?.slice(0, 8)].filter(Boolean).join(" · "))}</b>
+          <div><a href="${checks}" target="_blank" rel="noopener noreferrer">${published ? "Build and scan checks for this revision" : "GitHub build and scan history"}</a>
+          · <a href="${repo}/actions/workflows/jetrel-coverage.yml" target="_blank" rel="noopener noreferrer">Coverage history</a></div>
+        </div>
+        <a class="btn" href="https://github.com/sponsors/JasonBaron" target="_blank" rel="noopener noreferrer">♥ Sponsor JasonBaron</a>
+        <a class="btn" href="https://buymeacoffee.com/succinctrecords" target="_blank" rel="noopener noreferrer">☕ Support WB2024, original creator</a>
+      </div>
+    </section><div class="help-grid"></div>`;
   const input = root.querySelector("input");
   const draw = () => {
     const query = input.value.trim().toLowerCase();

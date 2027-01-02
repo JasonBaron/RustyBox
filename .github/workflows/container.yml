@@ -29,6 +29,16 @@ jobs:
       - name: Confirm native Intel architecture
         run: test "$(uname -m)" = x86_64
 
+      - name: Record build details
+        shell: bash
+        run: |
+          version=$(awk -F'"' '/^version = / {print $2; exit}' Cargo.toml)
+          {
+            echo "### RustyBox $version"
+            printf 'Revision [%s](%s/%s/commit/%s) · Linux AMD64 · %s\n\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_EVENT_NAME"
+            printf 'Runner **%s** · **%s**\n' "$(rustc --version)" "$(docker --version)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Check version and deployment files
         run: |
           ./scripts/check-release.sh
@@ -65,7 +75,15 @@ jobs:
           fi
 
       - name: Test Rust and browser code
-        run: ./scripts/test-docker.sh
+        shell: bash
+        run: |
+          set -o pipefail
+          ./scripts/test-docker.sh 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          {
+            echo '### Automated tests'
+            awk '/^test result: ok\./ { passed += $4; ignored += $8 } END { printf "Rust · %d passed · %d ignored\n\n", passed, ignored }' "$RUNNER_TEMP/tests.log"
+            grep -E '^(ℹ|#) (pass|fail|skipped) [0-9]+' "$RUNNER_TEMP/tests.log" | sed 's/^../Browser · /;s/$/  /' || true
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Test console probe against an isolated FTP server
         run: |
@@ -102,6 +120,7 @@ jobs:
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -o pipefail
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
           case "$GITHUB_REF" in
@@ -113,6 +132,7 @@ jobs:
             if [[ "$tag" != "$IMAGE_TAG" ]]; then
               docker tag "${IMAGE}:${IMAGE_TAG}" "${IMAGE}:${tag}"
             fi
-            docker push "${IMAGE}:${tag}"
-            printf 'Published `%s:%s` (linux/amd64)\n' "$IMAGE" "$tag" >> "$GITHUB_STEP_SUMMARY"
+            docker push "${IMAGE}:${tag}" | tee "$RUNNER_TEMP/push.log"
+            digest=$(awk '/digest: sha256:/ { print $3 }' "$RUNNER_TEMP/push.log" | tail -1)
+            printf 'Published `%s:%s` (linux/amd64) · `%s`\n\n' "$IMAGE" "$tag" "$digest" >> "$GITHUB_STEP_SUMMARY"
           done

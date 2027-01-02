@@ -7,12 +7,17 @@ import { browser, until, failure } from "./ui/dom.mjs";
 test("Help covers every feature and polling preserves live transfers through errors", async t => {
   const { $, routes, calls } = browser(t, readFileSync("web/index.html","utf8"));
   const active = {id:12,status:"running",title:"Transfer",pct:30,step:"Sending"};
-  routes.set("/api/status", {hidden_pages:["usb"],version:"test"});
+  routes.set("/api/status", {hidden_pages:["usb"],version:"test",build:"r15",revision:"a".repeat(40)});
   routes.set("/api/auth/status", {enabled:true});
   const poll = "/api/jobs?active=1";
   routes.set(poll, [active]);
   const { GROUPS } = await import("../web/js/app.js");
   await until(() => $(".help-grid") && $("#bn-step").textContent === "Sending");
+  assert.match($(".build-details").textContent, /test · r15 · aaaaaaaa/);
+  const links = Array.from(document.querySelectorAll(".build-details a"), a => a.href);
+  assert.ok(links.includes("https://github.com/JasonBaron/RustyBox/commit/"+"a".repeat(40)+"/checks"));
+  assert.ok(links.includes("https://github.com/sponsors/JasonBaron"));
+  assert.ok(links.includes("https://buymeacoffee.com/succinctrecords"));
   for (const page of GROUPS.flatMap(g => g.pages)) {
     if (page.id === "help") continue;
     const links = Array.from(document.querySelectorAll(".help-grid a"));
