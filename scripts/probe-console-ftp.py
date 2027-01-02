@@ -40,7 +40,10 @@ class Probe:
     @contextlib.contextmanager
     def session(self):
         # Explicit FTPS protects both control and data. Never retry a TLS failure in clear text.
-        ftp = ftplib.FTP_TLS(timeout=self.args.timeout, context=ssl.create_default_context())
+        context = ssl.create_default_context(ssl.Purpose.SERVER_AUTH)
+        context.verify_mode = ssl.CERT_REQUIRED
+        context.check_hostname = True
+        ftp = ftplib.FTP_TLS(context=context, timeout=self.args.timeout)
         try:
             ftp.connect(self.args.host, self.args.port)
             user, account, password = self.auth
