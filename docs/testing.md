@@ -4,6 +4,16 @@ See [preview and release](fork-deployment.md) for the commands. The automated su
 
 Record the build revision, platform, steps, expected result, observed result and redacted job details. Separate application health, file validation, console readback and successful launch. A passing health check alone proves only that the HTTP server answered.
 
+## Alpha 8 browser checks
+
+Run the web tests from the repository root with Node 24 and npm, or use Docker.
+
+```sh
+docker run --rm -v "$PWD:/src:ro" -w /src node:24-bookworm-slim sh scripts/test-web.sh
+```
+
+The runner installs locked test dependencies in a temporary directory with install scripts disabled. The shipped browser code needs no npm packages. The tests use simulated API responses to check FTP availability, out-of-order transfer plans, retry failures, artwork recovery, changing job status and Help navigation. Live FTP and dashboard behavior still need a console.
+
 ## Alpha 5 community test build
 
 On December 24, 2026, the Linux ARM64 Docker test run passed 278 distinct Rust tests. Five optional tests were ignored. An additional nested test result is excluded from that count. Both JavaScript regression suites and three isolated FTP probe tests passed. Trivy found no known vulnerabilities in the updated Rust lockfile or secret matches in the reviewed source at scan time. Image packages are checked separately.

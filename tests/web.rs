@@ -88,6 +88,8 @@ async fn serves_the_ui_and_status() {
         call(&app, "GET", "/assets/js/app.js", None, None).await.0,
         StatusCode::OK
     );
+    let help = call(&app, "GET", "/assets/js/pages/help.js", None, None).await;
+    assert_eq!(help.0, StatusCode::OK);
     assert_eq!(
         call(&app, "GET", "/assets/nope.js", None, None).await.0,
         StatusCode::NOT_FOUND

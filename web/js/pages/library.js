@@ -1,5 +1,5 @@
 import { removeDialog } from "../compare-view.js";
-import { api, el, esc, fmtBytes, fmtTime, toast } from "../util.js";
+import { api, el, esc, fmtBytes, fmtTime, toast, reportError } from "../util.js";
 import { chooseFolder } from "../picker.js";
 import { followJob } from "../jobs.js";
 import { uploadFile } from "../upload.js";
@@ -63,7 +63,7 @@ export async function render(root, ctx, idArg) {
           <button class="btn small" id="sel-clear">Clear</button></div>
         <div id="items" style="margin-top:10px"></div></div>`;
     wire();
-    loadItems();
+    loadItems().catch(reportError);
   };
 
   const PAGE = 200;
@@ -100,7 +100,7 @@ export async function render(root, ctx, idArg) {
       : `<div class="empty"><span class="ico">📂</span>${q || pathFilter ? "Nothing matches." : "Nothing here yet. Add a folder and scan, or upload files."}</div>`;
     root.querySelectorAll(".th-sort").forEach((b) => (b.onclick = () => {
       if (sort === b.dataset.sort) dir = dir === "asc" ? "desc" : "asc"; else { sort = b.dataset.sort; dir = sort === "size" || sort === "mtime" ? "desc" : "asc"; }
-      loadItems();
+      loadItems().catch(reportError);
     }));
     root.querySelector("#more")?.addEventListener("click", () => loadItems(true));
     wireSelection();
@@ -164,7 +164,7 @@ export async function render(root, ctx, idArg) {
         okCount++;
       } catch (e) { ui.set(0, "failed: " + e.message); ui.row.querySelector(".up-state").style.color = "var(--err)"; }
     }
-    if (okCount) { toast(`${okCount} file${okCount > 1 ? "s" : ""} uploaded. Scanning…`, "ok"); startScan(); }
+    if (okCount) { toast(`${okCount} file${okCount > 1 ? "s" : ""} uploaded. Scanning…`, "ok"); startScan().catch(reportError); }
   }
 
   function checkDialog(itemId) {
@@ -236,13 +236,13 @@ export async function render(root, ctx, idArg) {
     $("#fix").addEventListener("click", () => misplacedDialog(lib, ctx));
     $("#sel-clear").onclick = () => { selected.clear(); root.querySelectorAll(".sel, #sel-all").forEach((c) => (c.checked = false)); updateActions(); };
     $("#f-q").oninput = (e) => { q = e.target.value; clearTimeout(timer); timer = setTimeout(() => loadItems(), 250); };
-    $("#f-path").onchange = (e) => { pathFilter = e.target.value; loadItems(); };
+    $("#f-path").onchange = (e) => { pathFilter = e.target.value; loadItems().catch(reportError); };
     $("#up-pick").onclick = () => $("#up-files").click();
-    $("#up-files").onchange = (e) => { upload([...e.target.files]); e.target.value = ""; };
+    $("#up-files").onchange = (e) => { upload([...e.target.files]).catch(reportError); e.target.value = ""; };
     const drop = $("#drop");
     drop.ondragover = (e) => { e.preventDefault(); drop.style.borderColor = "var(--accent)"; };
     drop.ondragleave = () => (drop.style.borderColor = "");
-    drop.ondrop = (e) => { e.preventDefault(); drop.style.borderColor = ""; upload([...e.dataTransfer.files]); };
+    drop.ondrop = (e) => { e.preventDefault(); drop.style.borderColor = ""; upload([...e.dataTransfer.files]).catch(reportError); };
   }
 
   shell();

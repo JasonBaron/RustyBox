@@ -1,3 +1,5 @@
+import { trimSlashes } from "./util.js";
+
 // Provider-neutral view model. Title grouping does not imply a complete installation.
 export const sourceKey = (s) => `${s.library_id}:${s.item_id}:${s.package || ""}`;
 function mediaId(value) {
@@ -141,10 +143,10 @@ export function healthCandidates(groups, roots, selected = null) {
       const suffix = source.kind === "god" ? source.package : "00007000/" + mediaId(source.media_id);
       if (!suffix || !path.endsWith("/" + game.title_id + "/" + suffix)) continue;
       const base = path.slice(0, -("/" + game.title_id + "/" + suffix).length);
-      const dest = roots.find(r => base === "/" + r.replace(/^\/+|\/+$/g, "")) ||
-        roots.find(r => base.slice(0, base.lastIndexOf("/")) === "/" + r.replace(/^\/+|\/+$/g, ""));
+      const dest = roots.find(r => base === "/" + trimSlashes(r)) ||
+        roots.find(r => base.slice(0, base.lastIndexOf("/")) === "/" + trimSlashes(r));
       if (!dest) continue;
-      const layout = base === "/" + dest.replace(/^\/+|\/+$/g, "") ? "titleid" : "name_titleid";
+      const layout = base === "/" + trimSlashes(dest) ? "titleid" : "name_titleid";
       candidates.push({source, path, dest, layout, name:game.name, status});
     }
     if (candidates.length && new Set(candidates.map(r => r.path)).size === 1) rows.push(candidates[0]);

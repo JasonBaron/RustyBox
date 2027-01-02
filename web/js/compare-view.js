@@ -1,6 +1,6 @@
 // The comparison of two libraries, shared by the Compare page and the Xbox drive page: what is in
 // both, what is only in one, damaged copies and duplicates, with copy / move / replace / delete.
-import { api, el, esc, fmtBytes, toast } from "./util.js";
+import { api, el, esc, fmtBytes, toast, reportError } from "./util.js";
 import { openConvert } from "./convert.js";
 import { openSend } from "./import.js";
 
@@ -75,7 +75,7 @@ function mirrorDialog(c, A, B, bPathId, ctx) {
     const rm = q("#mi-rm").checked;
     modal.remove();
     if (rm && extraIds.length) { const started = await removeDialog(B, extraIds, ctx, `They aren't in ${A.name}.`); if (!started) return; }
-    if (items.length) openSend({ items, title: `Mirror ${A.name} onto ${B.name}`, defaultDest: { libraryId: B.id, pathId: dest.id }, replace: damaged.length > 0, onStarted: ctx.openJob });
+    if (items.length) openSend({ items, title: `Mirror ${A.name} onto ${B.name}`, defaultDest: { libraryId: B.id, pathId: dest.id }, replace: damaged.length > 0, onStarted: ctx.openJob }).catch(reportError);
   };
 }
 
@@ -134,7 +134,7 @@ export async function compareView(out, { A, B, bPathId, ctx, onChange }) {
       return openConvert({op: "god_to_iso", items, defaultDest, title: `Convert to ISO · ${plural(items.length, "game")}`, onStarted: ctx.openJob})
         .catch((e) => toast(e.message, "err"));
     }
-    openSend({ items, title: `${label} · ${plural(items.length, "game")}`, defaultDest, mode, replace, onStarted: ctx.openJob });
+    openSend({ items, title: `${label} · ${plural(items.length, "game")}`, defaultDest, mode, replace, onStarted: ctx.openJob }).catch(reportError);
   };
   const del = (picked, lib, from) => removeDialog(lib, picked.flatMap((m) => (m[from] || []).map((x) => x.item_id)), ctx);
   const acts = {

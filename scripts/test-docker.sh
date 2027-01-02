@@ -19,12 +19,4 @@ docker run --rm \
   '
 docker run --rm \
   -v "$repo_dir:/src:ro" -w /src \
-  node:24-bookworm-slim sh -ec '
-    for file in web/js/*.js web/js/pages/*.js; do node --check "$file"; done
-    node tests/job_follower.mjs
-    node tests/console_inventory.mjs
-    node tests/first_run.mjs
-    node tests/content_health.mjs
-    node tests/app_artwork.mjs
-    node tests/artwork_generator.mjs
-  '
+  node:24-bookworm-slim sh scripts/test-web.sh

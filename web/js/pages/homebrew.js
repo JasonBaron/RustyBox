@@ -1,5 +1,5 @@
 import {applicationArt} from "../app-artwork.js";
-import {api, el, esc, fmtBytes, fmtTime, toast} from "../util.js";
+import { api, el, esc, fmtBytes, fmtTime, toast, reportError } from "../util.js";
 
 export const title = "Homebrew";
 const options = values => values.map(v => `<option>${esc(v)}</option>`).join("");
@@ -72,7 +72,7 @@ export async function render(root, ctx) {
       `<div class="hb-scroll"><table class="pkg-table"><thead><tr><th>Package</th><th>Source</th><th>On console</th><th>Action</th></tr></thead>
       <tbody>${shown.map(i=>`<tr><td><strong>${esc(i.title)}</strong> ${i.version ? `<span class="mono muted">v${esc(i.version)}</span>` : ""}
         <div class="pkg-meta">${esc(i.category)}</div>
-        <div class="pkg-desc">${esc(i.description?.replace(/\s*source:\s*https?:\/\/\S+\s*$/i,"") || "No description supplied")}</div>
+        <div class="pkg-desc">${esc(i.description?.trimEnd().replace(/source:\s*https?:\/\/\S+$/i,"").trimEnd() || "No description supplied")}</div>
         <details><summary>Files &amp; sources</summary><div class="mono">${esc(i.filename)}</div>
         ${i.description?.match(/source:\s*(https?:\/\/\S+)\s*$/i) ? `<a href="${esc(i.description.match(/source:\s*(https?:\/\/\S+)\s*$/i)[1])}" target="_blank" rel="noopener noreferrer">Project page ↗</a>` : ""}
         ${i.url?`<p><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Package source ↗</a></p>`:""}
@@ -107,12 +107,12 @@ export async function render(root, ctx) {
     q("#hb-other div").innerHTML=other.map(([p,e])=>`<p class="mono">${esc(p)} · ${esc(e)}</p>`).join("");
     for(const [select,key,label] of [["#hb-type","category","categories"],["#hb-source","source","sources"]]){
       const s=q(select), prev=s.value;
-      s.innerHTML=`<option value="">All ${label}</option>`+options([...new Set(data.items.map(i=>i[key]))].sort());
+      s.innerHTML=`<option value="">All ${label}</option>`+options([...new Set(data.items.map(i=>i[key]))].sort((a, b) => String(a).localeCompare(String(b))));
       s.value=prev; if(s.selectedIndex<0)s.selectedIndex=0;
     }
     draw();gate();
     if (online && !busy && (!data.scanned || Date.now()/1000 - data.scanned > 900)) {
-      runJob({action:"scan",console_id:cid()});
+      runJob({action:"scan",console_id:cid()}).catch(reportError);
     }
   }
   function dialog(title,body,button){
@@ -142,7 +142,7 @@ export async function render(root, ctx) {
       </tbody></table>`,writes?(plan.replacements?"Back up and update":"Install files"):plan.directories?.length?"Ensure folders":"Record match");
     m.querySelector(".primary").onclick=()=>{
       dialogs.delete(m);m.remove();
-      runJob({action:"apply",console_id:cid(),item:item.id,roms:item.roms,revision:plan.revision});
+      runJob({action:"apply",console_id:cid(),item:item.id,roms:item.roms,revision:plan.revision}).catch(reportError);
     };
   }
   const status=q("#hb-progress");
@@ -184,7 +184,7 @@ export async function render(root, ctx) {
   q("#hb-table").onclick=e=>{
     const target=e.target.closest("[data-review]");
     if(!target)return;
-    runJob({action:"review",console_id:cid(),item:target.dataset.review},catalog.items.find(i=>i.id===target.dataset.review));
+    runJob({action:"review",console_id:cid(),item:target.dataset.review},catalog.items.find(i=>i.id===target.dataset.review)).catch(reportError);
   };
   q("#hb-artwork").onclick=()=>{
     const id=cid();
@@ -239,11 +239,11 @@ export async function render(root, ctx) {
         filter.disabled=false;drawFiles();summary();
       }catch(e){if(token===seq)count.textContent=e.message;}
     }
-    platform.onchange=()=>{selected.clear();filter.value="";browse(0);};
+    platform.onchange=()=>{selected.clear();filter.value="";browse(0).catch(reportError);};
     accept.onclick=()=>{
       const roms={folder:get("#rom-target").value,files:[...selected.values()]};
       dialogs.delete(m);m.remove();
-      runJob({action:"review",console_id:cid(),roms},{title:"RomM · "+roms.folder,roms});
+      runJob({action:"review",console_id:cid(),roms},{title:"RomM · "+roms.folder,roms}).catch(reportError);
     };
     try{
       const {platforms}=await api("/api/homebrew/romm");
@@ -271,7 +271,7 @@ export async function render(root, ctx) {
         const r=await fetch("/api/homebrew/import?"+params,{method:"POST",headers:{"Content-Type":"application/octet-stream"},body:file});
         if(!r.ok)throw Error((await r.json().catch(()=>({}))).message || "Import failed · HTTP "+r.status);
         return r.json();
-      });
+      }).catch(reportError);
     };
   };
   q("#hb-search").oninput=draw;

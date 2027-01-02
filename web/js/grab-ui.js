@@ -1,5 +1,5 @@
 // Shared by Wanted and Discover: the interactive release search (results with verdicts and a Grab button).
-import { api, el, esc, fmtBytes, toast } from "./util.js";
+import { api, el, esc, fmtBytes, toast, reportError } from "./util.js";
 
 export const ago = (t) => { if (!t) return ""; const d = Math.floor((Date.now() / 1000 - t) / 86400); return d < 1 ? "today" : d < 30 ? `${d}d` : d < 365 ? `${Math.floor(d / 30)}mo` : `${Math.floor(d / 365)}y`; };
 export const since = (t) => { const a = ago(t); return a === "today" ? "today" : a + " ago"; };
@@ -36,7 +36,7 @@ export async function searchDialog(w, done) {
       q("#sr-ctl").innerHTML = `<div class="row" style="gap:8px;margin-bottom:6px;flex-wrap:wrap"><select id="tf-dir"><option value="">All folders</option>${tstat.dirs.map((d) => `<option value="${d.index}">${esc(d.path.split("/").slice(-2).join("/"))} (${d.count})</option>`).join("")}</select><button class="btn" id="tf-pick">Choose torrent files…</button><span class="muted" id="tf-sel"></span></div>
         <div class="row" style="gap:8px;margin-bottom:10px;flex-wrap:wrap"><input id="tf-filter" class="grow" style="min-width:220px" placeholder="Or torrent file name contains… (e.g. xbox 360). Blank = the Xbox 360 ones"><button class="btn primary" id="tf-go">Search</button></div>`;
       q("#tf-go").onclick = runFiles;
-      q("#tf-filter").onkeydown = (e) => { if (e.key === "Enter") runFiles(); };
+      q("#tf-filter").onkeydown = (e) => { if (e.key === "Enter") runFiles().catch(reportError); };
       q("#tf-dir").onchange = () => { sel = loadSel(); showSel(); };
       q("#tf-pick").onclick = pickFiles;
       sel = loadSel(); showSel();
@@ -86,10 +86,10 @@ export async function searchDialog(w, done) {
       sum();
     };
     p("#pk-q").oninput = () => { clearTimeout(timer); timer = setTimeout(load, 250); };
-    p("#pk-all").onclick = () => { shown.forEach((f) => sel.add(f)); load(); };
-    p("#pk-none").onclick = () => { sel = new Set(); load(); };
+    p("#pk-all").onclick = () => { shown.forEach((f) => sel.add(f)); load().catch(reportError); };
+    p("#pk-none").onclick = () => { sel = new Set(); load().catch(reportError); };
     p("#pk-done").onclick = () => { m.remove(); saveSel(); showSel(); };
-    load();
+    load().catch(reportError);
   };
   const runFiles = async () => {
     q("#sr").innerHTML = `<span class="muted">Reading your torrent files…</span>`;

@@ -1,6 +1,6 @@
 // Following a job: replays its event log, then streams new events over SSE, and recovers
 // from dropped connections by catching up from the plain JSON endpoint.
-import { api, esc, fmtBytes } from "./util.js";
+import { api, esc, fmtBytes, reportError } from "./util.js";
 
 const TERMINAL = ["done", "failed", "cancelled"];
 export const isActive = (j) => !TERMINAL.includes(j.status);
@@ -130,6 +130,11 @@ export function followJob(jobId, container, { onEnd, onResult } = {}) {
     q(".jp-bar").parentElement.className = "bar " + s;
     q(".jp-cancel").classList.toggle("hidden", TERMINAL.includes(s));
   };
+  // A view callback failure must never restart the stream or replay a transfer.
+  async function notify(callback, ...args) {
+    try { await callback?.(...args); }
+    catch (error) { if (!closed) addLog(error?.message || "Job view update failed", false, true); }
+  }
   const handle = (ev) => {
     if (ev.type === "step" && /: (Hashing|Verifying) /.test(ev.msg)) {
       // Keep the estimates in place between part files.
@@ -162,7 +167,7 @@ export function followJob(jobId, container, { onEnd, onResult } = {}) {
       case "activity": q(".jp-step").textContent = ev.msg; break;
       case "log": addLog(ev.msg); break;
       case "status": setStatus(ev.status); break;
-      case "result": onResult?.(ev.name, ev.data, q(".jp-results")); break;
+      case "result": notify(onResult, ev.name, ev.data, q(".jp-results")).catch(reportError); break;
       case "error": {
         const e = q(".jp-error");
         e.classList.remove("hidden");
@@ -176,9 +181,11 @@ export function followJob(jobId, container, { onEnd, onResult } = {}) {
     if (closed || ended) return;
     ended = true;
     stream?.close();
-    onEnd?.(status);
+    notify(onEnd, status).catch(reportError);
   };
+  const reconnect = () => { catchUp().catch(reportError); };
   async function catchUp() {
+    if (closed || ended) return;
     try {
       const d = await api(`${url}?from=${cursor}`);
       if (closed || ended) return;
@@ -217,7 +224,7 @@ export function followJob(jobId, container, { onEnd, onResult } = {}) {
         es.close();
         if (closed || ended || es !== stream) return;
         stream = null;
-        timer = setTimeout(catchUp, 1500);
+        timer = setTimeout(reconnect, 1500);
       };
     } catch (e) {
       if (closed || ended) return;
@@ -226,7 +233,7 @@ export function followJob(jobId, container, { onEnd, onResult } = {}) {
         addLog(e.message, false, true);
         return;
       }
-      timer = setTimeout(catchUp, Math.min(1500 * failures, 10000));
+      timer = setTimeout(reconnect, Math.min(1500 * failures, 10000));
     }
   }
   q(".jp-cancel").onclick = async () => {
@@ -235,7 +242,7 @@ export function followJob(jobId, container, { onEnd, onResult } = {}) {
     try { await api(`${url}/cancel`, {method:"POST"}); }
     catch(e) { q(".jp-cancel").disabled = false; addLog(e.message, false, true); }
   };
-  catchUp();
+  reconnect();
   return { close() { closed = true; clearTimeout(timer); if (frame) cancelAnimationFrame(frame); stream?.close(); } };
 }
 

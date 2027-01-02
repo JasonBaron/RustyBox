@@ -1,6 +1,6 @@
 // Wanted games: find them on Usenet or as torrents, download them with SABnzbd or qBittorrent, and import them into libraries.
 // Radarr-style, for Xbox 360 games, with IGDB as the metadata.
-import { api, el, esc, fmtBytes, fmtTime, toast } from "../util.js";
+import { api, el, esc, fmtBytes, fmtTime, toast, reportError } from "../util.js";
 import { ago, since, searchDialog } from "../grab-ui.js";
 
 export const title = "Wanted";
@@ -28,8 +28,8 @@ export async function render(root, ctx) {
     <div class="row tabs" style="margin-bottom:12px"><button class="btn" data-tab="wanted">Wanted</button><button class="btn" data-tab="activity">Activity</button><button class="btn" data-tab="blocklist">Blocklist</button></div>
     <div id="w-body"></div>`;
   const paint = () => root.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("primary", b.dataset.tab === tab));
-  root.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tab = b.dataset.tab; sessionStorage.setItem("wanted-tab", tab); paint(); show(); }));
-  $("#w-setup").onclick = () => setupDialog(show);
+  root.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tab = b.dataset.tab; sessionStorage.setItem("wanted-tab", tab); paint(); show().catch(reportError); }));
+  $("#w-setup").onclick = () => setupDialog(show).catch(reportError);
   $("#w-add").onclick = () => addDialog(show);
   $("#w-all").onclick = async () => { try { const { job } = await api("/api/wanted/search-all", { method: "POST" }); ctx.openJob(job); } catch (e) { toast(e.message, "err"); } };
 
@@ -39,7 +39,7 @@ export async function render(root, ctx) {
   async function wantedTab(out) {
     const r = await api("/api/wanted");
     $("#w-banner").innerHTML = r.ready ? "" : `<div class="notice warn" style="margin-bottom:12px">${!r.indexers ? "No usable indexers yet. " : ""}${!r.sab && !r.qbit ? "Neither SABnzbd nor qBittorrent is set up yet. " : ""}Open <button class="btn small" id="w-setup2">Setup</button> to add them. You can still build your wanted list.</div>`;
-    $("#w-setup2")?.addEventListener("click", () => setupDialog(show));
+    $("#w-setup2")?.addEventListener("click", () => setupDialog(show).catch(reportError));
     if (!r.items.length) { out.innerHTML = `<div class="card muted">Nothing wanted yet. Press <b>Add a game</b> and search IGDB.</div>`; return; }
     out.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px">${r.items.map(({ wanted: w, have, grab }) => {
       const g = grab && ["queued", "downloading", "completed", "unpacking", "importing", "failed", "import_failed"].includes(grab.status) ? grab : null;
@@ -90,7 +90,7 @@ export async function render(root, ctx) {
         }));
       } catch (e) { q("#ad-out").innerHTML = `<div class="notice err">${esc(e.message)}</div>`; }
     }
-    q("#ad-go").onclick = go; q("#ad-q").onkeydown = (e) => { if (e.key === "Enter") go(); }; q("#ad-q").focus();
+    q("#ad-go").onclick = go; q("#ad-q").onkeydown = (e) => { if (e.key === "Enter") go().catch(reportError); }; q("#ad-q").focus();
   }
 
   // ── Activity ──
@@ -105,21 +105,28 @@ export async function render(root, ctx) {
         if (b.dataset.act === "import") { const { job } = await api(`/api/grab/activity/${tr.dataset.id}/import`, { method: "POST" }); return ctx.openJob(job); }
         const bad = confirm("Cancel/remove this download?\n\nPress OK to also put the release on the blocklist (a bad release), or Cancel to keep things as they are.") ;
         if (!bad) return;
-        await api(`/api/grab/activity/${tr.dataset.id}?blocklist=true`, { method: "DELETE" }); show();
+        await api(`/api/grab/activity/${tr.dataset.id}?blocklist=true`, { method: "DELETE" }); show().catch(reportError);
       } catch (e) { toast(e.message, "err"); }
     })));
-    if (r.grabs.some((x) => ["queued", "downloading", "importing", "unpacking", "completed"].includes(x.grab.status))) timer = setTimeout(() => { if (location.hash === "#wanted" && tab === "activity") show(); }, 5000);
+    if (r.grabs.some((x) => ["queued", "downloading", "importing", "unpacking", "completed"].includes(x.grab.status))) timer = setTimeout(() => { if (location.hash === "#wanted" && tab === "activity") show().catch(reportError); }, 5000);
   }
 
   // ── Blocklist ──
   async function blocklistTab(out) {
     const r = await api("/api/grab/blocklist");
     out.innerHTML = r.blocked.length ? `<div class="card"><div class="muted" style="margin-bottom:6px">Releases that failed (or you rejected) are never grabbed again.</div><table><tbody>${r.blocked.map((b) => `<tr><td style="word-break:break-all">${esc(b.title)}<div class="muted" style="font-size:12px">${esc(b.reason || "")} · ${esc(b.indexer || "")}</div></td><td class="muted">${fmtTime(b.added)}</td><td class="num"><button class="btn small" data-un="${b.id}">Allow again</button></td></tr>`).join("")}</tbody></table></div>` : `<div class="card muted">Nothing is blocked.</div>`;
-    out.querySelectorAll("[data-un]").forEach((b) => (b.onclick = async () => { await api(`/api/grab/blocklist/${b.dataset.un}`, { method: "DELETE" }); show(); }));
+    out.querySelectorAll("[data-un]").forEach((b) => (b.onclick = async () => {
+      b.disabled = true;
+      try {
+        await api(`/api/grab/blocklist/${b.dataset.un}`, { method: "DELETE" });
+        await show();
+      } catch (error) { reportError(error); }
+      finally { b.disabled = false; }
+    }));
   }
 
-  show();
-  if (sessionStorage.getItem("wanted-open-setup")) { sessionStorage.removeItem("wanted-open-setup"); setupDialog(show); }
+  show().catch(reportError);
+  if (sessionStorage.getItem("wanted-open-setup")) { sessionStorage.removeItem("wanted-open-setup"); setupDialog(show).catch(reportError); }
 }
 
 // ── Setup ──────────────────────────────────────────────────────────────────────

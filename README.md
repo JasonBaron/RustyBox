@@ -124,6 +124,8 @@ Use **Settings → Sidebar shortcuts** to show Torrents and choose which optiona
 
 ## Choose a workflow
 
+Open **System → Help** in RustyBox or bookmark `/#help`. Search by task, file type or feature, then follow the links to setup, transfer verification or recovery. Help works offline with the app and includes tools hidden from the sidebar.
+
 | Goal | Where to start |
 |---|---|
 | Use RomM as the library of record | Enable [RomM API mode](docs/console-workflow.md#romm-api-library) for metadata and downloads without a shared disk. Start with **Index ZAR and ISO**. Include ZIP separately. |

@@ -1,4 +1,4 @@
-import { api, esc } from "../util.js";
+import { api, esc, reportError } from "../util.js";
 import { compareView } from "../compare-view.js";
 
 export const title = "Compare";
@@ -22,6 +22,6 @@ export async function render(root, ctx) {
   $("#go").onclick = () => {
     const A = libs.find((l) => l.id === +$("#ca").value), B = libs.find((l) => l.id === +$("#cb").value);
     if (A.id === B.id) return $("#out").innerHTML = `<div class="notice err">Choose two different libraries.</div>`;
-    compareView($("#out"), { A, B, ctx });
+    compareView($("#out"), { A, B, ctx }).catch(reportError);
   };
 }

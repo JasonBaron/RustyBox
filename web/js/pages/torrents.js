@@ -1,6 +1,6 @@
 // Torrents you already have as files: pick which of the files inside to download with qBittorrent.
 // (Searching torrent indexers for a wanted game is on the Wanted page; both end up in the same place.)
-import { api, el, esc, fmtBytes, toast } from "../util.js";
+import { api, el, esc, fmtBytes, toast, reportError } from "../util.js";
 import { pickFolder } from "../picker.js";
 
 export const title = "Torrents";
@@ -33,10 +33,10 @@ export async function render(root, ctx) {
       if (!confirm("Stop listing this folder? The torrent files stay where they are.")) return;
       await save(st.dirs.filter((d) => d.index !== +b.dataset.rm).map((d) => d.path));
     }));
-    $("#t-dir")?.addEventListener("change", (e) => { dir = +e.target.value; sessionStorage.setItem("torrent-dir", dir); shown = PAGE; load(); });
-    $("#t-q")?.addEventListener("input", (e) => { q = e.target.value; shown = PAGE; clearTimeout(timer); timer = setTimeout(load, 250); });
+    $("#t-dir")?.addEventListener("change", (e) => { dir = +e.target.value; sessionStorage.setItem("torrent-dir", dir); shown = PAGE; load().catch(reportError); });
+    $("#t-q")?.addEventListener("input", (e) => { q = e.target.value; shown = PAGE; clearTimeout(timer); timer = setTimeout(() => load().catch(reportError), 250); });
     if (st.dirs.length) { if (!st.dirs.some((d) => d.index === dir)) dir = 0; await load(); }
-    activity();
+    activity().catch(reportError);
   }
 
   async function save(dirs) {
@@ -59,7 +59,7 @@ export async function render(root, ctx) {
     $("#t-list").innerHTML = files.length ? `<table><thead><tr><th>Torrent file</th><th class="num">File size</th><th></th></tr></thead><tbody>${files.map((f, i) => `<tr><td style="word-break:break-all">${esc(f.file.replace(/\.torrent$/i, ""))}</td><td class="num muted">${fmtBytes(f.size)}</td><td class="num"><button class="btn small primary" data-i="${i}">Choose files…</button></td></tr>`).join("")}</tbody></table>`
       : `<div class="empty"><span class="ico">🔍</span>${q ? "No torrent file matches." : "No .torrent files in this folder."}</div>`;
     $("#t-count").innerHTML = files.length < total ? `Showing ${files.length} of ${total.toLocaleString()} · <a href="#" id="t-more">show more</a>` : `${total.toLocaleString()} of ${all.toLocaleString()} torrent file${all === 1 ? "" : "s"}`;
-    $("#t-more")?.addEventListener("click", (e) => { e.preventDefault(); shown += PAGE * 2; load(); });
+    $("#t-more")?.addEventListener("click", (e) => { e.preventDefault(); shown += PAGE * 2; load().catch(reportError); });
     root.querySelectorAll("[data-i]").forEach((b) => (b.onclick = () => choose(files[+b.dataset.i].file)));
   }
 
@@ -74,7 +74,7 @@ export async function render(root, ctx) {
       : `<div class="muted">Nothing yet. Torrents you send from here (or grab from a search) show up as they download.</div>`;
     if (mine.some(({ grab: g }) => ["queued", "downloading", "completed", "unpacking", "importing"].includes(g.status))) {
       clearTimeout(act);
-      act = setTimeout(() => { if (location.hash.startsWith("#torrents")) activity(); }, 5000);
+      act = setTimeout(() => { if (location.hash.startsWith("#torrents")) activity().catch(reportError); }, 5000);
     }
   }
   let act;
@@ -133,7 +133,7 @@ export async function render(root, ctx) {
         const r = await api("/api/torrents/send", { body: { dir, file, select: picked.size === t.files.length ? null : [...picked].sort((a, b) => a - b) } });
         toast(`Sent to qBittorrent: ${r.title}`, "ok");
         modal.remove();
-        activity();
+        activity().catch(reportError);
       } catch (e) { toast(e.message, "err"); m("#c-go").disabled = false; }
     };
     draw(); sum();

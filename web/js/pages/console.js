@@ -1,6 +1,6 @@
 // The Xbox 360 itself, over Aurora's FTP: set it up, see what is on it, compare with a library,
 // send games, and browse its files.
-import { api, el, esc, fmtBytes, fmtTime, toast } from "../util.js";
+import { api, el, esc, fmtBytes, fmtTime, toast, reportError } from "../util.js";
 import { healthCandidates, healthSelection, catalogTitles, inventoryScope, mountSummary, groupInventory, sourceKey, sendSelection, chooseSource, selectionState } from "../console-inventory.js";
 import { transferOptions, transferValues } from "../jobs.js";
 import { pickFolder } from "../picker.js";
@@ -65,21 +65,21 @@ export async function render(root, ctx) {
     retry.disabled = false;
     if (tab === "browse") {
       if (online) {
-        if (!$("#c-body").childElementCount) browse($("#c-body"));
+        if (!$("#c-body").childElementCount) browse($("#c-body")).catch(reportError);
       } else {
         tab = "games";
         root.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("primary", b.dataset.tab === tab));
         const body = document.createElement("div");
         body.id = "c-body";
         $("#c-body").replaceWith(body);
-        games(body);
+        games(body).catch(reportError);
       }
     }
     gate();
     function tick() {
       if (!label.isConnected || seq !== checking) return;
       if (document.hidden) timer = setTimeout(tick, 30000);
-      else checkConnection();
+      else checkConnection().catch(reportError);
     }
     timer = setTimeout(tick, 30000);
   }
@@ -99,7 +99,7 @@ export async function render(root, ctx) {
       <div class="row tabs" style="margin-bottom:12px"><button class="btn ${tab === "games" ? "primary" : ""}" data-tab="games">Games</button><button class="btn ${tab === "browse" ? "primary" : ""}" data-tab="browse">Browse files</button></div>
       <div id="c-body"></div>`;
     $("#c-pick")?.addEventListener("change", (e) => { resetSelection(); sessionStorage.setItem("console", e.target.value); cur = consoles.find((c) => String(c.id) === e.target.value); head(); show(); });
-    $("#c-folder").onclick = sendFromFolder;
+    $("#c-folder").onclick = () => sendFromFolder().catch(reportError);
     $("#c-refresh-index").onclick = async () => {
       try { const {job} = await api(`/api/consoles/${cur.id}/index/refresh`, {method:"POST"}); ctx.openJob(job); }
       catch (e) { toast(e.message,"err"); }
@@ -130,10 +130,10 @@ export async function render(root, ctx) {
   }
 
   function show() {
-    $("#c-check").onclick = checkConnection;
+    $("#c-check").onclick = () => checkConnection().catch(reportError);
     gate();
-    if (tab !== "browse") games($("#c-body"));
-    checkConnection();
+    if (tab !== "browse") games($("#c-body")).catch(reportError);
+    checkConnection().catch(reportError);
   }
 
   // ── Games ──
@@ -144,7 +144,7 @@ export async function render(root, ctx) {
       data = await api(`/api/consoles/${cur.id}/inventory?library=${encodeURIComponent(["auto","romm"].includes(scope) ? "0" : scope)}`);
     } catch (e) {
       out.innerHTML = `<div class="notice err">${esc(e.message)} <button class="btn small">Retry</button></div>`;
-      out.querySelector("button").onclick = () => games(out);
+      out.querySelector("button").onclick = () => games(out).catch(reportError);
       return;
     }
     if (out !== $("#c-body")) return;
@@ -328,7 +328,7 @@ export async function render(root, ctx) {
       }
     };
     groupBox.onclick = ({target}) => {
-      if (target.dataset.delete) deleteDialog(target.dataset.delete);
+      if (target.dataset.delete) deleteDialog(target.dataset.delete).catch(reportError);
       if (target.dataset.fetch) fetchDialog(target.dataset.fetch);
     };
     function draw() {
@@ -352,9 +352,9 @@ export async function render(root, ctx) {
     out.querySelector("#g-clear").onclick = () => { selected.clear(); draw(); };
     out.querySelector("#g-send").onclick = () => {
       const items = picks();
-      return sendDialog(sendSelection(items), `Deploy to ${cur.name} · ${selectionLabel(items)}`, false);
+      sendDialog(sendSelection(items), `Deploy to ${cur.name} · ${selectionLabel(items)}`, false).catch(reportError);
     };
-    out.querySelector("#g-lib").onchange=(e)=>{scope=e.target.value;sessionStorage.setItem("console-scope",scope);resetSelection();games(out);};
+    out.querySelector("#g-lib").onchange=(e)=>{scope=e.target.value;sessionStorage.setItem("console-scope",scope);resetSelection();games(out).catch(reportError);};
     out.querySelector("#g-scan").onclick=async()=>{try{const {job}=await api(`/api/consoles/${cur.id}/scan`,{method:"POST"});ctx.openJob(job);}catch(e){toast(e.message,"err");}};
     updateSelection = update;
     draw();
@@ -465,7 +465,7 @@ export async function render(root, ctx) {
         start.disabled = !online;
       } catch (e) { if (sequence === n) q(".error").textContent = e.message; }
     }
-    q("select").onchange = preview;
+    q("select").onchange = () => preview().catch(reportError);
     q("footer button").onclick = () => modal.remove();
     start.onclick = async () => {
       start.dataset.ready = "no";
@@ -477,15 +477,17 @@ export async function render(root, ctx) {
         ctx.openJob(job);
       } catch (e) { q(".error").textContent = e.message; start.dataset.ready = "yes"; start.disabled = !online; q("select").disabled = false; }
     };
-    preview();
+    preview().catch(reportError);
   }
 
   // Games in a folder on the server (a mounted USB stick, a download folder), without importing first.
   async function sendFromFolder() {
+    const target = cur;
     const path = await pickFolder();
-    if (!path) return;
+    if (!path || target !== cur || !root.isConnected) return;
     let r;
     try { r = await api("/api/import/scan", { body: { source: { kind: "folder", path } } }); } catch (e) { return toast(e.message, "err"); }
+    if (target !== cur || !root.isConnected) return;
     const games = r.candidates.filter((c) => c.content_kind === "game" && c.kind !== "file");
     if (!games.length) return toast("No ISOs or Games on Demand folders found there", "err");
     const modal = el(`<div class="modal-bg"><div class="modal wide" style="height:auto;max-height:90vh"><header>Send from ${esc(path)}</header><div class="body" style="padding-top:14px">
@@ -498,12 +500,14 @@ export async function render(root, ctx) {
       const sel = [...modal.querySelectorAll(".ff:checked")].map((c) => games[+c.dataset.i].id);
       if (!sel.length) return toast("Tick the games first", "err");
       modal.remove();
-      sendDialog({ folder: { path, select: sel } }, `Send ${sel.length} game${sel.length === 1 ? "" : "s"} to ${cur.name}`, false);
+      if (target !== cur || !root.isConnected) return;
+      sendDialog({ folder: { path, select: sel } }, `Send ${sel.length} game${sel.length === 1 ? "" : "s"} to ${cur.name}`, false).catch(reportError);
     };
   }
 
   // ── Sending ──
   async function sendDialog(src, heading, replace) {
+    const target = cur;
     const modal = el(`<div class="modal-bg"><div class="modal wide" style="height:auto;max-height:92vh"><header>${esc(heading)}</header><div class="body" id="sd" style="padding-top:14px">
       <div class="card"><div class="row" style="align-items:flex-end;flex-wrap:wrap">
         <label class="field grow">Games folder on the console<select id="sd-dest">${cur.game_paths.map((p) => `<option>${esc(p)}</option>`).join("")}</select></label>
@@ -527,7 +531,7 @@ export async function render(root, ctx) {
       const my = ++seq; q("#sd-go").dataset.ready = "no"; q("#sd-go").disabled = true; q("#sd-sum").textContent = ""; q("#sd-plan").innerHTML = `<span class="muted">Checking the console…</span>`;
       try {
         const p = await api(`/api/consoles/${cur.id}/send/plan`, { body: body() });
-        if (my !== seq) return;
+        if (my !== seq || target !== cur || !modal.isConnected) return;
         q("#sd-plan").innerHTML = (p.problems || []).map((x) => `<div class="notice err" style="margin-bottom:8px">${esc(x)}</div>`).join("") +
           `<table><thead><tr><th>Game</th><th>What will happen</th><th class="num">Size</th></tr></thead><tbody>${p.entries.map((e) => `<tr><td>${esc(e.name)}${e.disc?` <span class="badge">Disc ${e.disc}</span>`:""}${e.package_count>1?` <span class="badge">${e.selected_discs?.length === e.package_count ? "Discs " + esc(e.selected_discs.join(", ")) : e.package_count + " packages"}</span>`:""}<div class="mono muted">${esc(e.title_id || "")}</div>
               <div class="mono muted console-location">${esc(e.source_path)}${(e.package_paths || []).map((path) => `<div>${esc(path)}</div>`).join("")}</div></td>
@@ -553,19 +557,20 @@ export async function render(root, ctx) {
       if (s === "#sd-repair" && q(s).checked) q("#sd-rep").checked = false;
       if (s === "#sd-rep" && q(s).checked) q("#sd-repair").checked = false;
       q("#sd-index-help").hidden = q("#sd-verify").value !== "index";
-      refresh();
+      refresh().catch(reportError);
     }));
     q("#sd-no").onclick = () => modal.remove();
     q("#sd-go").onclick = async () => {
+      if (target !== cur || !root.isConnected || !online || q("#sd-go").disabled) return;
       const after = q("#sd-after");
       if (after.value !== "none" && !confirm(`${after.selectedOptions[0].textContent} on ${cur.name} after this batch? This can interrupt a game or another transfer.`)) return;
-      const controls = modal.querySelectorAll("select, input, button");
+      const controls = modal.querySelectorAll("select:enabled, input:enabled, button:enabled");
       q("#sd-go").dataset.ready = "no";
       controls.forEach((control) => control.disabled = true);
       try { const { job } = await api(`/api/consoles/${cur.id}/send/start`, { body: body() }); modal.remove(); toast("Started", "ok"); ctx.openJob(job); }
       catch (e) { q("#sd-plan").insertAdjacentHTML("afterbegin", `<div class="notice err" style="margin-bottom:8px">${esc(e.message).replace(/\n/g, "<br>")}</div>`); controls.forEach((control) => control.disabled = false); q("#sd-go").dataset.ready = "yes"; q("#sd-go").disabled = !online; }
     };
-    refresh();
+    await refresh();
   }
 
   async function deleteDialog(path) {
@@ -622,26 +627,28 @@ export async function render(root, ctx) {
 
   // ── Browse ──
   async function browse(out, path = sessionStorage.getItem("console-path") || "/") {
+    if (!out.isConnected || !online) return;
     out.innerHTML = `<span class="muted">Connecting…</span>`;
     let d;
     try { d = await api(`/api/consoles/${cur.id}/ls?path=${encodeURIComponent(path)}`); } catch (e) { out.innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return; }
+    if (!out.isConnected || !online) return;
     sessionStorage.setItem("console-path", d.path);
     const inDrive = d.path.split("/").filter(Boolean).length >= 1;
     out.innerHTML = `<div class="card"><div class="row"><div class="grow mono" style="word-break:break-all">${esc(d.path)}</div>
       ${d.parent !== null ? `<button class="btn small" data-go="${esc(d.parent)}">⬆️ Up</button>` : ""}<button class="btn small" id="b-new" ${inDrive ? "" : "disabled"}>New folder…</button></div>
       <table style="margin-top:8px"><tbody>${d.entries.map((e) => `<tr><td>${e.is_dir ? `📁 <a href="#" data-go="${esc(d.path.replace(/\/$/, ""))}/${esc(e.name)}">${esc(e.name)}</a>` : `📄 ${esc(e.name)}`}</td><td class="num">${e.is_dir ? "" : fmtBytes(e.size)}</td>
         <td class="num">${inDrive ? `<button class="btn small" data-ren="${esc(e.name)}">Rename</button> <button class="btn small danger" data-del="${esc(e.name)}">Delete</button>` : ""}</td></tr>`).join("") || `<tr><td class="muted">Empty.</td></tr>`}</tbody></table></div>`;
-    out.querySelectorAll("[data-go]").forEach((a) => (a.onclick = (ev) => { ev.preventDefault(); browse(out, a.dataset.go); }));
+    out.querySelectorAll("[data-go]").forEach((a) => (a.onclick = (ev) => { ev.preventDefault(); browse(out, a.dataset.go).catch(reportError); }));
     const full = (n) => `${d.path.replace(/\/$/, "")}/${n}`;
     out.querySelector("#b-new")?.addEventListener("click", async () => {
       const n = prompt("Name of the new folder"); if (!n) return;
-      try { await api(`/api/consoles/${cur.id}/mkdir`, { body: { path: full(n) } }); browse(out, d.path); } catch (e) { toast(e.message, "err"); }
+      try { await api(`/api/consoles/${cur.id}/mkdir`, { body: { path: full(n) } }); if (out.isConnected) await browse(out, d.path); } catch (e) { toast(e.message, "err"); }
     });
     out.querySelectorAll("[data-ren]").forEach((b) => (b.onclick = async () => {
       const n = prompt("New name", b.dataset.ren); if (!n || n === b.dataset.ren) return;
-      try { await api(`/api/consoles/${cur.id}/rename`, { body: { from: full(b.dataset.ren), to: full(n) } }); browse(out, d.path); } catch (e) { toast(e.message, "err"); }
+      try { await api(`/api/consoles/${cur.id}/rename`, { body: { from: full(b.dataset.ren), to: full(n) } }); if (out.isConnected) await browse(out, d.path); } catch (e) { toast(e.message, "err"); }
     }));
-    out.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => deleteDialog(full(b.dataset.del))));
+    out.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => deleteDialog(full(b.dataset.del)).catch(reportError)));
   }
 
   head(); show();

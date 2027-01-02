@@ -1,4 +1,4 @@
-import { api, esc, fmtBytes, fmtTime, toast } from "../util.js";
+import { api, esc, fmtBytes, fmtTime, toast, reportError } from "../util.js";
 import { followJob, showResult, isActive } from "../jobs.js";
 
 export const title = "Jobs";
@@ -123,7 +123,7 @@ export async function render(root, ctx, arg) {
     const chips = Object.entries(filters).map(([name, fn]) =>
       `<button class="fchip ${filter === name ? "on" : ""}" data-f="${name}" aria-pressed="${filter === name}">${name}<small>${matches.filter(fn).length}</small></button>`).join("");
     if (chips !== lastChips) q("#job-chips").innerHTML = lastChips = chips;
-    const shown = matches.filter(filters[filter]);
+    const shown = matches.filter(job => filters[filter](job));
     page = Math.min(page, Math.max(0, Math.ceil(shown.length/PAGE)-1));
     const offset = page * PAGE;
     const visible = shown.slice(offset, offset + PAGE);
@@ -154,14 +154,20 @@ export async function render(root, ctx, arg) {
     }
     syncSelection();
   };
+  let pendingRefresh = false;
   async function refresh() {
-    if (closed || loading) return;
+    if (closed) return;
+    if (loading) { pendingRefresh = true; return; }
     loading = true;
     try {
       jobs = await api("/api/jobs");
       if (!closed) { lastFetch = Date.now(); draw(); }
     } catch (e) { if (!closed) toast(e.message, "err"); }
     finally { loading = false; }
+    if (pendingRefresh) {
+      pendingRefresh = false;
+      await refresh();
+    }
   }
   q("#job-chips").onclick = (e) => {
     const b = e.target.closest("[data-f]");
@@ -215,8 +221,8 @@ export async function render(root, ctx, arg) {
     onResult: showResult,
     onEnd: (status) => {
       if (closed) return;
-      if (["failed","cancelled","done"].includes(status)) recovery(q("#job-recovery"), id, ctx);
-      if (jobs.some((j) => j.id === id && isActive(j))) refresh();
+      if (["failed","cancelled","done"].includes(status)) recovery(q("#job-recovery"), id, ctx).catch(reportError);
+      if (loading || jobs.some((j) => j.id === id && isActive(j))) refresh().catch(reportError);
     },
   });
   await refresh();

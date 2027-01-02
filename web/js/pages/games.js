@@ -1,5 +1,5 @@
 import { removeDialog } from "../compare-view.js";
-import { api, el, esc, fmtBytes, toast } from "../util.js";
+import { api, el, esc, fmtBytes, toast, reportError } from "../util.js";
 
 export const title = "Games";
 
@@ -90,7 +90,7 @@ export async function render(root, ctx) {
   }
 
   let games = [], openIds = new Set();
-  const bindActs = (scope) => scope.querySelectorAll("[data-act]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); act(b.dataset.act, b.dataset.t, b.dataset.n); }));
+  const bindActs = (scope) => scope.querySelectorAll("[data-act]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); act(b.dataset.act, b.dataset.t, b.dataset.n).catch(reportError); }));
 
   function sync() {
     const p = new URLSearchParams();
@@ -104,7 +104,7 @@ export async function render(root, ctx) {
 
   function chips() {
     root.querySelector("#g-chips").innerHTML = FILTERS.map(([v, l, fn]) => {
-      const n = all.filter(fn).length;
+      const n = all.filter(game => fn(game)).length;
       return v && !n && v !== only ? "" : `<button class="fchip ${v === only ? "on" : ""}" data-only="${v}">${l}<small>${n}</small></button>`;
     }).join("");
     root.querySelectorAll("[data-only]").forEach((b) => (b.onclick = () => { only = b.dataset.only; shown = PAGE; sync(); draw(); chips(); }));
@@ -112,7 +112,7 @@ export async function render(root, ctx) {
 
   function visible() {
     const fn = FILTERS.find((f) => f[0] === only)[2], cmp = SORTS.find((x) => x[0] === sort)[2];
-    return all.filter(fn).sort(cmp);
+    return all.filter(game => fn(game)).sort(cmp);
   }
 
   function draw() {
@@ -164,7 +164,7 @@ export async function render(root, ctx) {
     document.body.append(m);
     m.onclick = (e) => { if (e.target === m) m.remove(); };
     m.querySelector("#gp-close").onclick = () => m.remove();
-    m.querySelectorAll("[data-act]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); m.remove(); act(b.dataset.act, b.dataset.t, b.dataset.n); }));
+    m.querySelectorAll("[data-act]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); m.remove(); act(b.dataset.act, b.dataset.t, b.dataset.n).catch(reportError); }));
   }
 
   async function load() {
@@ -210,14 +210,14 @@ export async function render(root, ctx) {
       } catch (e) { q2("#cm-res").innerHTML = `<div class="notice err">${esc(e.message)}</div>`; }
     };
     q2("#cm-go").onclick = search;
-    q2("#cm-q").onkeydown = (e) => { if (e.key === "Enter") search(); };
+    q2("#cm-q").onkeydown = (e) => { if (e.key === "Enter") search().catch(reportError); };
     q2("#cm-close").onclick = () => modal.remove();
     q2("#cm-q").focus();
     q2("#cm-q").select(); // typing replaces the game's name rather than going in front of it
-    search();
+    search().catch(reportError);
   }
 
-  root.querySelector("#g-q").oninput = (e) => { q = e.target.value; shown = PAGE; clearTimeout(timer); timer = setTimeout(() => { sync(); load(); }, 250); };
+  root.querySelector("#g-q").oninput = (e) => { q = e.target.value; shown = PAGE; clearTimeout(timer); timer = setTimeout(() => { sync(); load().catch(reportError); }, 250); };
   root.querySelector("#g-sort").onchange = (e) => { sort = e.target.value; sync(); draw(); };
   root.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => {
     view = b.dataset.view; sync();

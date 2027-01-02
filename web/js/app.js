@@ -1,5 +1,5 @@
 // Shell: navigation, status, the global active-job banner, and page loading.
-import { $, api, esc, toast } from "./util.js";
+import { $, api, esc, toast, reportError } from "./util.js";
 import { isActive } from "./jobs.js";
 import "./modal.js";
 
@@ -30,6 +30,7 @@ export const GROUPS = [
   { label: "System", pages: [
     { id: "jobs", icon: "⚙️", label: "Jobs", count: true },
     { id: "settings", icon: "🎛️", label: "Settings" },
+    { id: "help", icon: "❓", label: "Help" },
   ] },
 ];
 export const PAGES = [...GROUPS.flatMap((g) => g.pages), { id: "library", hidden: true, label: "Library" }];
@@ -96,16 +97,31 @@ async function show() {
   } catch (e) {
     if (me !== showing) return;
     box.innerHTML = `<div class="notice err"><b>This page didn't load.</b> ${esc(e.message)}<div style="margin-top:8px"><button class="btn small" id="retry">Try again</button></div></div>`;
-    box.querySelector("#retry").onclick = show;
+    box.querySelector("#retry").onclick = () => show().catch(reportError);
   }
 }
 
 // ── Running jobs: the banner, the counts, and a poll that backs off when nothing is happening ──
-let jobTimer = null;
+let jobTimer, jobPoll = 0;
 async function refreshJobs() {
+  const current = ++jobPoll;
   clearTimeout(jobTimer);
-  let active = [];
-  try { active = (await api("/api/jobs?active=1")).filter(isActive); } catch { /* try again later */ }
+  let active;
+  try {
+    // A failed poll says nothing about which transfers have finished.
+    try { active = (await api("/api/jobs?active=1")).filter(isActive); }
+    catch { return; }
+    if (current !== jobPoll) return;
+    paintJobs(active);
+    await ctx.onJobsChanged?.(active);
+  } finally {
+    if (current === jobPoll && !document.hidden) {
+      jobTimer = setTimeout(() => refreshJobs().catch(reportError), active?.length ? 1500 : 6000);
+    }
+  }
+}
+
+function paintJobs(active) {
   const cnt = $("#jobcount");
   if (cnt) { cnt.textContent = active.length; cnt.classList.toggle("hidden", !active.length); }
   const tb = $("#tb-jobs");
@@ -120,9 +136,6 @@ async function refreshJobs() {
     $("#bn-step").textContent = top.step;
     $("#banner").onclick = () => ctx.openJob(top.id);
   }
-  ctx.onJobsChanged?.(active);
-  // Quick while something runs, slow when idle, and not at all in a hidden tab.
-  if (!document.hidden) jobTimer = setTimeout(refreshJobs, active.length ? 1500 : 6000);
 }
 
 function theme() {
@@ -135,7 +148,7 @@ function theme() {
 
 async function quickFind() {
   const m = await import("./quickfind.js");
-  m.open(PAGES.filter((p) => !p.hidden));
+  await m.open(PAGES.filter((p) => !p.hidden));
 }
 
 async function start() {
@@ -144,12 +157,12 @@ async function start() {
   $("#menu").onclick = toggleMenu;
   $("#scrim").onclick = closeMenu;
   $("#theme").onclick = theme;
-  $("#qf-open").onclick = quickFind;
-  $("#qf-open-m").onclick = () => { closeMenu(); quickFind(); };
+  $("#qf-open").onclick = () => quickFind().catch(reportError);
+  $("#qf-open-m").onclick = () => { closeMenu(); quickFind().catch(reportError); };
   document.addEventListener("keydown", (e) => {
     const typing = /^(input|textarea|select)$/i.test(e.target.tagName) || e.target.isContentEditable;
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); quickFind(); }
-    else if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); quickFind(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); quickFind().catch(reportError); }
+    else if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); quickFind().catch(reportError); }
   });
   // The little "More" menus close when you pick something or click away.
   document.addEventListener("click", (e) => {
@@ -157,7 +170,7 @@ async function start() {
       if (!d.contains(e.target) || e.target.closest(".menu-pop button")) d.open = false;
     });
   });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshJobs(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshJobs().catch(reportError); });
   $("#main").tabIndex = -1;
   ctx.status = await api("/api/status");
   nav();
@@ -170,11 +183,11 @@ async function start() {
   if (auth.enabled) {
     const b = $("#logout");
     b.classList.remove("hidden");
-    b.onclick = async () => { await api("/api/logout", { method: "POST" }); location.reload(); };
+    b.onclick = () => api("/api/logout", { method: "POST" }).then(() => location.reload()).catch(reportError);
   }
-  window.addEventListener("hashchange", () => { show(); refreshJobs(); });
+  window.addEventListener("hashchange", () => { show().catch(reportError); refreshJobs().catch(reportError); });
   await show();
-  refreshJobs();
+  refreshJobs().catch(reportError);
 }
 
 start().catch((e) => toast(e.message, "err"));

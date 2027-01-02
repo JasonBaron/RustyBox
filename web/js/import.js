@@ -1,6 +1,6 @@
 // The part of importing that is the same everywhere: where it goes, how, and the plan.
 // Used by the Import page (games found in a folder) and by "Send to…" (games already in libraries).
-import { api, el, esc, fmtBytes, toast } from "./util.js";
+import { api, el, esc, fmtBytes, toast, reportError } from "./util.js";
 
 export const MODES = [
   ["copy", "Copy", "Keeps the original. Works between any two places, including a drive on another computer."],
@@ -56,8 +56,9 @@ export async function mountPlanner(box, opts) {
     const mode = box.querySelector("input[name=pl-mode]:checked").value;
     return { ...s, mode, dest: parseDest(q("#pl-dest").value), layout: q("#pl-layout").value, convert_iso: q("#pl-conv").checked, replace: q("#pl-over").checked, also_to: q("#pl-also-on").checked ? parseDest(q("#pl-also").value) : null };
   };
-  let seq = 0, timer;
+  let seq = 0, timer, starting = false;
   async function refresh() {
+    const my = ++seq;
     const isGod = current()?.kind === "god";
     q("#pl-layout-wrap").classList.toggle("hidden", !isGod);
     q("#pl-conv-wrap").classList.toggle("hidden", !isGod);
@@ -66,26 +67,37 @@ export async function mountPlanner(box, opts) {
     q("#pl-go").disabled = true; q("#pl-sum").textContent = "";
     const b = body();
     if (!b) { q("#pl-plan").innerHTML = `<span class="muted">Choose something to import.</span>`; return; }
-    const my = ++seq;
     q("#pl-plan").innerHTML = `<span class="muted">Checking…</span>`;
     try {
       const p = await api("/api/import/plan", { body: b });
       if (my !== seq) return;
       q("#pl-plan").innerHTML = renderPlan(p);
       q("#pl-sum").innerHTML = p.destinations.map((d) => `${esc(d.label)}: ${d.needed ? "about " + fmtBytes(d.needed) + " needed, " : ""}${fmtBytes(d.free)} free${d.fs_type ? " (" + esc(d.fs_type) + ")" : ""}`).join(" · ");
-      q("#pl-go").disabled = !p.ok;
+      q("#pl-go").disabled = starting || !p.ok;
     } catch (e) { if (my === seq) q("#pl-plan").innerHTML = `<div class="notice err">${esc(e.message)}</div>`; }
   }
-  const later = () => { clearTimeout(timer); timer = setTimeout(refresh, 200); };
+  const later = () => {
+    // Invalidate the old plan immediately, including when the last item was deselected.
+    ++seq;
+    q("#pl-go").disabled = true;
+    clearTimeout(timer);
+    timer = setTimeout(() => refresh().catch(reportError), 200);
+  };
   ["#pl-dest", "#pl-layout", "#pl-conv", "#pl-over", "#pl-also-on", "#pl-also"].forEach((s) => (q(s).onchange = later));
   box.querySelectorAll("input[name=pl-mode]").forEach((r) => (r.onchange = later));
   q("#pl-go").onclick = async () => {
+    if (starting || q("#pl-go").disabled) return;
     const b = body(); if (!b) return;
+    starting = true;
+    const currentPlan = seq;
     q("#pl-go").disabled = true;
-    try { const { job } = await api("/api/import/start", { body: b }); toast("Started", "ok"); opts.onStarted?.(job); }
-    catch (e) { q("#pl-plan").insertAdjacentHTML("afterbegin", `<div class="notice err" style="margin-bottom:8px">${esc(e.message).replace(/\n/g, "<br>")}</div>`); q("#pl-go").disabled = false; }
+    try { const { job } = await api("/api/import/start", { body: b }); toast("Started", "ok"); Promise.resolve().then(() => opts.onStarted?.(job)).catch(reportError); }
+    catch (e) {
+      starting = false;
+      if (seq !== currentPlan) return later();
+      q("#pl-plan").insertAdjacentHTML("afterbegin", `<div class="notice err" style="margin-bottom:8px">${esc(e.message).replace(/\n/g, "<br>")}</div>`); q("#pl-go").disabled = false; }
   };
-  refresh();
+  refresh().catch(reportError);
   return { refresh: later };
 }
 
@@ -108,6 +120,6 @@ export async function openSend({ items, title, defaultDest, overwrite, replace, 
   modal.querySelector("#sd-close").onclick = () => modal.remove();
   await mountPlanner(modal.querySelector("#sd-body"), {
     sourceBody: () => ({ source: { kind: "items", items } }), defaultDest, overwrite, replace, mode,
-    onStarted: (job) => { modal.remove(); onStarted?.(job); },
+    onStarted: (job) => { modal.remove(); return onStarted?.(job); },
   });
 }

@@ -1,4 +1,4 @@
-import { api, el, esc, fmtBytes, toast } from "../util.js";
+import { trimSlashes, api, el, esc, fmtBytes, toast, reportError } from "../util.js";
 import { openSend } from "../import.js";
 import { compareView } from "../compare-view.js";
 import { tidyDialog } from "../tidy.js";
@@ -27,7 +27,7 @@ export async function render(root, ctx) {
   let seen = browserDrive.drives().filter((d) => d.state === "connected").length;
   stopWatching = browserDrive.onChange(() => {
     const now = browserDrive.drives().filter((d) => d.state === "connected").length;
-    if (now > seen) { seen = now; setTimeout(() => { if (root.isConnected) render(root, ctx); }, 1500); } else seen = now;
+    if (now > seen) { seen = now; setTimeout(() => { if (root.isConnected) render(root, ctx).catch(reportError); }, 1500); } else seen = now;
   });
   ctx.leave.push(() => { if (stopWatching) { stopWatching(); stopWatching = null; } });
   const libs = await api("/api/libraries");
@@ -69,7 +69,7 @@ export async function render(root, ctx) {
         <div class="row" style="margin-top:8px"><button class="btn small" id="d-addfolder" ${drive.path.writable ? "" : "disabled"}>Add a folder…</button>${QUICK.filter(([sub, role]) => !drive.remote.some((p) => p.role === role)).map(([sub, role, what]) => `<button class="btn small" data-quick="${sub}|${role}" ${drive.path.writable ? "" : "disabled"} title="${what}">＋ ${sub}</button>`).join("")}</div>
         <div class="muted" style="margin-top:6px;font-size:12.5px"><b>Content</b> is the console's own folder (DLC, updates and saves, in the layout the console needs), so set it to <i>Console content</i>: Tidy never renames anything in it, and <i>Fix misplaced items…</i> moves stray add-ons into it.</div></details>
       <div id="d-out"></div>`;
-    $("#d-pick")?.addEventListener("change", (e) => { sessionStorage.setItem("xbox-drive", e.target.value); drive = drives.find((d) => String(d.lib.id) === e.target.value); draw(); });
+    $("#d-pick")?.addEventListener("change", (e) => { sessionStorage.setItem("xbox-drive", e.target.value); drive = drives.find((d) => String(d.lib.id) === e.target.value); draw().catch(reportError); });
     $("#d-main")?.addEventListener("change", (e) => { sessionStorage.setItem("xbox-main", e.target.value); main = mains.find((l) => String(l.id) === e.target.value); compare(); });
     $("#d-add").onclick = addGames;
     $("#d-addfolder").onclick = addFolder;
@@ -111,7 +111,7 @@ export async function render(root, ctx) {
   function compare() {
     compareView($("#d-out"), {
       A: main, B: drive.lib, bPathId: drive.path.id, ctx,
-    });
+    }).catch(reportError);
   }
 
   // Another folder on the same drive, with a job: games, add-ons or title updates.
@@ -126,7 +126,7 @@ export async function render(root, ctx) {
     const q = (s) => modal.querySelector(s);
     q("#af-no").onclick = () => modal.remove();
     q("#af-go").onclick = async () => {
-      const sub = q("#af-sub").value.trim().replace(/^\/+|\/+$/g, "");
+      const sub = trimSlashes(q("#af-sub").value.trim());
       if (!sub) { q("#af-err").textContent = "Enter the folder's name"; q("#af-err").classList.remove("hidden"); return; }
       try {
         await api(`/api/libraries/${drive.lib.id}/paths`, { body: { label: sub, writable: true, role: q("#af-role").value, remote: { same_as: drive.path.id, subdir: sub, create: q("#af-make").checked } } });
@@ -157,14 +157,14 @@ export async function render(root, ctx) {
       q("#ag-list").querySelectorAll(".ag").forEach((c) => (c.onchange = () => { const it = items[+c.dataset.n]; c.checked ? picked.set(it.id, it) : picked.delete(it.id); sum(); }));
     }
     let t; q("#ag-q").oninput = () => { clearTimeout(t); t = setTimeout(load, 250); };
-    q("#ag-lib").onchange = () => { picked.clear(); sum(); load(); };
+    q("#ag-lib").onchange = () => { picked.clear(); sum(); load().catch(reportError); };
     q("#ag-no").onclick = () => modal.remove();
     q("#ag-go").onclick = () => {
       const lib = +q("#ag-lib").value;
       modal.remove();
-      openSend({ items: [...picked.values()].map((i) => ({ library_id: lib, item_id: i.id })), title: `Add ${picked.size} game${picked.size === 1 ? "" : "s"} to ${drive.lib.name}`, defaultDest: { libraryId: drive.lib.id, pathId: drive.path.id }, onStarted: ctx.openJob });
+      openSend({ items: [...picked.values()].map((i) => ({ library_id: lib, item_id: i.id })), title: `Add ${picked.size} game${picked.size === 1 ? "" : "s"} to ${drive.lib.name}`, defaultDest: { libraryId: drive.lib.id, pathId: drive.path.id }, onStarted: ctx.openJob }).catch(reportError);
     };
-    sum(); load();
+    sum(); load().catch(reportError);
   }
 
   await draw();

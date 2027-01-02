@@ -1,5 +1,5 @@
 // A server-side folder picker: browse the folders RustyBox is allowed to use and choose one.
-import { api, el, esc } from "./util.js";
+import { api, el, esc, reportError } from "./util.js";
 
 export function pickFolder(start = "") {
   return new Promise((resolve) => {
@@ -41,7 +41,7 @@ export function pickFolder(start = "") {
         box.classList.remove("hidden");
       }
     }
-    go(start);
+    go(start).catch(reportError);
   });
 }
 
@@ -131,6 +131,6 @@ export function pickLibraryFolder(libraryId, pathId, start = "") {
         q("#lf-list").querySelectorAll(".brow").forEach((r) => (r.onclick = () => go(r.dataset.p)));
       } catch (e) { q("#lf-err").textContent = e.message; q("#lf-err").classList.remove("hidden"); }
     }
-    go(start);
+    go(start).catch(reportError);
   });
 }

@@ -1,5 +1,5 @@
 // Install a file or folder from a library onto the console.
-import { api, el, esc, toast } from "./util.js";
+import { api, el, esc, toast, reportError } from "./util.js";
 
 export async function installLocal(libraryId, item, ctx) {
   const consoles = await api("/api/consoles");
@@ -30,8 +30,8 @@ export async function installLocal(libraryId, item, ctx) {
       m("#il-go").disabled = !p.ok;
     } catch (e) { if (current !== sequence) return; m("#il-plan").innerHTML = `<div class="notice err">${esc(e.message).replace(/\n/g, "<br>")}</div>`; }
   }
-  let t; m("#il-dest").oninput = () => { sequence++; m("#il-go").disabled = true; clearTimeout(t); t = setTimeout(plan, 350); };
-  m("#il-c").onchange = plan; m("#il-no").onclick = () => modal.remove();
+  let t; m("#il-dest").oninput = () => { sequence++; m("#il-go").disabled = true; clearTimeout(t); t = setTimeout(() => plan().catch(reportError), 350); };
+  m("#il-c").onchange = () => plan().catch(reportError); m("#il-no").onclick = () => modal.remove();
   m("#il-go").onclick = async () => { m("#il-go").disabled = true; try { const { job } = await api("/api/content/install/start", { body: body() }); modal.remove(); ctx.openJob(job); } catch (e) { m("#il-go").disabled = false; toast(e.message, "err"); } };
-  plan();
+  plan().catch(reportError);
 }

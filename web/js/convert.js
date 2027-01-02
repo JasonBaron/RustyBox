@@ -1,5 +1,5 @@
 // The conversion dialog: choose where the result goes, see exactly what would be written, then start.
-import { api, el, esc, fmtBytes, toast } from "./util.js";
+import { api, el, esc, fmtBytes, toast, reportError } from "./util.js";
 
 export const OPS = {
   iso_to_god: { label: "Convert to GOD", dest: ["god"], blurb: "Games on Demand folder, ready to copy to the console" },
@@ -36,7 +36,7 @@ export async function openConvert(opts) {
   document.body.append(modal);
   const q = (s) => modal.querySelector(s);
   q("#cv-layout").value = settings.god_layout;
-  let op = ops[0], seq = 0, plan = null;
+  let op = ops[0], seq = 0;
 
   const writableLibs = () => {
     const kinds = OPS[op].dest;
@@ -78,7 +78,7 @@ export async function openConvert(opts) {
     }
     q("#cv-plan").innerHTML = `<span class="muted">Checking…</span>`;
     try {
-      plan = await api("/api/convert/plan", { body: r });
+      const plan = await api("/api/convert/plan", { body: r });
       if (my !== seq) return;
       q("#cv-plan").innerHTML = renderPlan(plan);
       q("#cv-sum").textContent = `${plan.entries.length} item${plan.entries.length === 1 ? "" : "s"} · about ${fmtBytes(plan.total_out)} · ${fmtBytes(plan.free)} free`;
@@ -88,11 +88,11 @@ export async function openConvert(opts) {
     }
   }
 
-  q("#cv-op")?.addEventListener("change", (e) => { op = e.target.value; drawDest(); refresh(); });
-  q("#cv-lib").onchange = () => { drawPaths(); refresh(); };
-  q("#cv-path").onchange = refresh;
-  q("#cv-layout").onchange = refresh;
-  q("#cv-over").onchange = refresh;
+  q("#cv-op")?.addEventListener("change", (e) => { op = e.target.value; drawDest(); refresh().catch(reportError); });
+  q("#cv-lib").onchange = () => { drawPaths(); refresh().catch(reportError); };
+  q("#cv-path").onchange = () => refresh().catch(reportError);
+  q("#cv-layout").onchange = () => refresh().catch(reportError);
+  q("#cv-over").onchange = () => refresh().catch(reportError);
   q("#cv-cancel").onclick = () => modal.remove();
   q("#cv-go").onclick = async () => {
     q("#cv-go").disabled = true;
@@ -100,14 +100,14 @@ export async function openConvert(opts) {
       const { job } = await api("/api/convert/start", { body: request() });
       modal.remove();
       toast("Started", "ok");
-      opts.onStarted?.(job);
+      Promise.resolve().then(() => opts.onStarted?.(job)).catch(reportError);
     } catch (e) {
       q("#cv-plan").insertAdjacentHTML("afterbegin", `<div class="notice err" style="margin-bottom:8px">${esc(e.message).replace(/\n/g, "<br>")}</div>`);
       q("#cv-go").disabled = false;
     }
   };
   drawDest();
-  refresh();
+  refresh().catch(reportError);
 }
 
 function renderPlan(p) {

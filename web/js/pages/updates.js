@@ -1,5 +1,5 @@
 // Title updates: the ones in a library, finding more on XboxUnity, and installing them on the console.
-import { api, el, esc, fmtBytes, toast } from "../util.js";
+import { api, el, esc, fmtBytes, toast, reportError } from "../util.js";
 
 export const title = "Updates";
 
@@ -38,10 +38,10 @@ export async function render(root, ctx) {
     $("#l-install")?.addEventListener("click", () => {
       const picked = [...out.querySelectorAll(".ls:checked")].map((c) => locals[+c.dataset.i]);
       if (!picked.length) return toast("Tick the updates first", "err");
-      installDialog(picked.map((u) => ({ library_id: lib.id, path_id: u.path_id, relpath: u.tu.relpath })));
+      installDialog(picked.map((u) => ({ library_id: lib.id, path_id: u.path_id, relpath: u.tu.relpath }))).catch(reportError);
     });
   }
-  $("#u-lib")?.addEventListener("change", (e) => { sessionStorage.setItem("tu-lib", e.target.value); lib = tuLibs.find((l) => String(l.id) === e.target.value); loadLocal(); });
+  $("#u-lib")?.addEventListener("change", (e) => { sessionStorage.setItem("tu-lib", e.target.value); lib = tuLibs.find((l) => String(l.id) === e.target.value); loadLocal().catch(reportError); });
   $("#u-refresh")?.addEventListener("click", loadLocal);
 
   async function installDialog(files) {
@@ -51,17 +51,20 @@ export async function render(root, ctx) {
     document.body.append(modal);
     const m = (s) => modal.querySelector(s);
     const body = () => ({ console_id: +m("#ui-c").value, files });
+    let generation = 0;
     async function plan() {
+      const request = ++generation;
       m("#ui-go").disabled = true;
       try {
         const p = await api("/api/updates/install/plan", { body: body() });
+        if (request !== generation) return;
         m("#ui-plan").innerHTML = `<table><tbody>${p.entries.map((e) => `<tr><td>${esc(e.game || e.name)} ${e.compat ? COMPAT[e.compat] : ""}<div class="mono muted">${esc(e.title_id)} ${e.tu_version ? "· TU" + e.tu_version : ""}</div>${e.problems.map((x) => `<div style="color:var(--err)">⛔ ${esc(x)}</div>`).join("")}${e.warnings.map((x) => `<div style="color:var(--warn)">⚠ ${esc(x)}</div>`).join("")}</td><td class="mono" style="word-break:break-all">${esc(e.target)}</td></tr>`).join("")}</tbody></table>`;
         m("#ui-go").disabled = !p.ok;
-      } catch (e) { m("#ui-plan").innerHTML = `<div class="notice err">${esc(e.message)}</div>`; }
+      } catch (e) { if (request !== generation) return; m("#ui-plan").innerHTML = `<div class="notice err">${esc(e.message)}</div>`; }
     }
-    m("#ui-c").onchange = plan; m("#ui-no").onclick = () => modal.remove();
+    m("#ui-c").onchange = () => plan().catch(reportError); m("#ui-no").onclick = () => modal.remove();
     m("#ui-go").onclick = async () => { try { const { job } = await api("/api/updates/install/start", { body: body() }); modal.remove(); ctx.openJob(job); } catch (e) { toast(e.message, "err"); } };
-    plan();
+    plan().catch(reportError);
   }
 
   // ── XboxUnity ──
@@ -93,7 +96,7 @@ export async function render(root, ctx) {
     };
   }
   $("#x-go").onclick = search;
-  $("#x-q").onkeydown = (e) => { if (e.key === "Enter") search(); };
+  $("#x-q").onkeydown = (e) => { if (e.key === "Enter") search().catch(reportError); };
 
   // ── On the console ──
   $("#o-go")?.addEventListener("click", async () => {
@@ -105,5 +108,5 @@ export async function render(root, ctx) {
     } catch (e) { out.innerHTML = `<div class="notice err">${esc(e.message)}</div>`; }
   });
 
-  loadLocal();
+  loadLocal().catch(reportError);
 }

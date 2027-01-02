@@ -1,4 +1,4 @@
-import { api, esc, fmtBytes, toast } from "../util.js";
+import { trimSlashes, api, esc, fmtBytes, toast } from "../util.js";
 import { pickFolder, pickLibraryFolder } from "../picker.js";
 import { mountPlanner } from "../import.js";
 
@@ -32,7 +32,7 @@ export async function render(root, ctx) {
   $("#src-pick").onclick = async () => { const p = await pickFolder(); if (p) { source = { kind: "folder", path: p }; $("#src-path").textContent = p; root.querySelector("input[name=src][value=folder]").checked = true; } };
   $("#src-browse").onclick = async () => {
     const [lib, path] = $("#src-lib").value.split(":").map(Number);
-    const rel = await pickLibraryFolder(lib, path, $("#src-rel").value.trim().replace(/^\/+|\/+$/g, ""));
+    const rel = await pickLibraryFolder(lib, path, trimSlashes($("#src-rel").value.trim()));
     if (rel === null) return;
     $("#src-rel").value = rel;
     root.querySelector("input[name=src][value=drive]").checked = true;
@@ -40,7 +40,7 @@ export async function render(root, ctx) {
   const sourceNow = () => {
     if (mode() === "folder") return source;
     const [libraryId, pathId] = $("#src-lib").value.split(":").map(Number);
-    return { kind: "drive", library_id: libraryId, path_id: pathId, rel: $("#src-rel").value.trim().replace(/^\/+|\/+$/g, "") };
+    return { kind: "drive", library_id: libraryId, path_id: pathId, rel: trimSlashes($("#src-rel").value.trim()) };
   };
 
   function drawCands() {

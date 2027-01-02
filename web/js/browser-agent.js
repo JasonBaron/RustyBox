@@ -234,10 +234,12 @@ async function pollLoop(l) {
     let job;
     try {
       const res = await fetch(`${base}/poll`, { headers: auth });
-      if (res.status === 401) { l.state = "error"; l.message = "RustyBox no longer knows this drive. Connect it again."; changed(); return; }
+      if (!l.run) return;
+      if (res.status === 401) { l.run = false; l.state = "error"; l.message = "RustyBox no longer knows this drive. Connect it again."; changed(); return; }
       if (res.status === 204) continue;
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       job = await res.json();
+      if (!l.run) return;
       if (l.state !== "connected") { l.state = "connected"; l.message = ""; changed(); }
     } catch {
       if (l.state === "connected") { l.state = "reconnecting"; l.message = "Can't reach RustyBox, trying again…"; changed(); }
@@ -262,7 +264,13 @@ function start(drive) {
   stop(drive.id);
   const l = { drive, state: "connecting", message: "", run: true };
   live.set(drive.id, l);
-  for (let i = 0; i < WORKERS; i++) pollLoop(l);
+  for (let i = 0; i < WORKERS; i++) pollLoop(l).catch((error) => {
+    if (!l.run) return;
+    l.run = false;
+    l.state = "error";
+    l.message = error?.message || "Drive worker stopped. Reconnect the drive.";
+    changed();
+  });
   changed();
 }
 

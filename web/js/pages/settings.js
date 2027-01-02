@@ -1,5 +1,5 @@
 import { mountSummary } from "../console-inventory.js";
-import { api, esc, fmtTime, toast } from "../util.js";
+import { trimSlashes, api, esc, fmtTime, toast, reportError } from "../util.js";
 
 export const title = "Settings";
 
@@ -66,7 +66,7 @@ export async function render(root, ctx) {
     <div class="card">
       <h2>Sidebar shortcuts</h2>
       <p class="muted">Choose which optional tools appear in the sidebar and on the dashboard for everyone using this server. Hidden pages still work through Quick find and bookmarks.</p>
-      <p class="muted">Dashboard, Games, Libraries, Console, Jobs and Settings stay visible.</p>
+      <p class="muted">Dashboard, Games, Libraries, Console, Jobs, Settings and Help stay visible.</p>
       <form id="shortcuts">
         ${ctx.groups.map((group) => {
           const pages = group.pages.filter((p) => st.optional_pages.includes(p.id));
@@ -138,7 +138,7 @@ export async function render(root, ctx) {
     try {
       const url = new URL(address.value.trim());
       if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.hash || url.search) throw Error();
-      localStorage.setItem("romm-web", url.href.replace(/\/+$/, ""));
+      localStorage.setItem("romm-web", trimSlashes(url.href));
       toast("RomM web address saved", "ok");
     } catch { toast("Enter the HTTP or HTTPS web address without credentials or query parameters.", "err"); }
   };
@@ -181,7 +181,7 @@ export async function render(root, ctx) {
     finally { refresh.disabled = false; }
   }
   refresh.onclick = () => catalog(true);
-  catalog(false);
+  catalog(false).catch(reportError);
   root.querySelector("#cv-layout").value = st.god_layout;
   root.querySelector("#cv-save").addEventListener("click", async () => {
     try {
@@ -202,26 +202,26 @@ export async function render(root, ctx) {
     try {
       await api("/api/settings", { method: "PUT", body: { igdb_client_id: root.querySelector("#ig-id").value, igdb_client_secret: root.querySelector("#ig-secret").value, igdb_auto: root.querySelector("#ig-auto").checked } });
       toast("Saved", "ok");
-      render(root, ctx);
+      render(root, ctx).catch(reportError);
     } catch (e) { toast(e.message, "err"); }
   });
   root.querySelector("#ig-remove")?.addEventListener("click", async () => {
     if (!confirm("Remove the saved IGDB credentials? Game details already fetched are kept.")) return;
     await api("/api/settings", { method: "PUT", body: { igdb_remove: true } });
-    render(root, ctx);
+    render(root, ctx).catch(reportError);
   });
   root.querySelector("#go-usenet").onclick = () => sessionStorage.setItem("wanted-open-setup", "1");
   root.querySelector("#au-on").value = st.notify_on;
   const note = (id, t, ok) => { const r = root.querySelector(id); r.textContent = t; r.style.color = ok ? "var(--ok)" : "var(--err)"; };
   root.querySelector("#au-save").onclick = async () => {
-    try { await api("/api/settings", { method: "PUT", body: { scan_interval_minutes: +root.querySelector("#au-scan").value, notify_on: root.querySelector("#au-on").value, notify_url: root.querySelector("#au-url").value } }); toast("Saved", "ok"); render(root, ctx); }
+    try { await api("/api/settings", { method: "PUT", body: { scan_interval_minutes: +root.querySelector("#au-scan").value, notify_on: root.querySelector("#au-on").value, notify_url: root.querySelector("#au-url").value } }); toast("Saved", "ok"); render(root, ctx).catch(reportError); }
     catch (e) { toast(e.message, "err"); }
   };
   root.querySelector("#au-test").onclick = async () => {
     note("#au-result", "Sending…", true);
     try { await api("/api/notify/test", { body: { notify_url: root.querySelector("#au-url").value } }); note("#au-result", "Sent. Check your phone or channel.", true); } catch (e) { note("#au-result", e.message, false); }
   };
-  root.querySelector("#au-remove")?.addEventListener("click", async () => { await api("/api/settings", { method: "PUT", body: { notify_remove: true } }); render(root, ctx); });
+  root.querySelector("#au-remove")?.addEventListener("click", async () => { await api("/api/settings", { method: "PUT", body: { notify_remove: true } }); render(root, ctx).catch(reportError); });
   root.querySelector("#auth-save")?.addEventListener("click", async () => {
     try {
       const enabled = root.querySelector("#auth-on").checked;

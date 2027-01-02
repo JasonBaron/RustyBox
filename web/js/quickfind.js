@@ -1,5 +1,5 @@
 // Quick find: jump to a page, a library or a game from anywhere (Ctrl+K, or /).
-import { api, el, esc } from "./util.js";
+import { api, el, esc, reportError } from "./util.js";
 
 let libsCache = null;
 
@@ -60,5 +60,5 @@ export async function open(pages) {
     else if (e.key === "Enter") { e.preventDefault(); if (items[sel]) go(items[sel]); }
   };
   list.onclick = (e) => { const r = e.target.closest(".qf-item"); if (r) go(items[+r.dataset.i]); };
-  search();
+  search().catch(reportError);
 }

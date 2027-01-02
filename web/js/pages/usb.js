@@ -1,5 +1,5 @@
 // USB sticks: which are safe to use, formatting, and building a Bad Avatar stick.
-import { api, el, esc, fmtBytes, toast } from "../util.js";
+import { api, el, esc, fmtBytes, toast, reportError } from "../util.js";
 
 export const title = "USB";
 
@@ -43,7 +43,7 @@ export async function render(root, ctx) {
         if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || r.statusText);
       }
       toast(`${list.length} file${list.length === 1 ? "" : "s"} uploaded`, "ok");
-      render(root, ctx);
+      render(root, ctx).catch(reportError);
     } catch (e) { st.textContent = ""; toast(e.message, "err"); }
   }
   const afterFirst = (f) => (f.webkitRelativePath || f.name).split("/").slice(1).join("/");
@@ -59,7 +59,7 @@ export async function render(root, ctx) {
   $("#pk-in-aurora").onchange = (e) => upload(e.target.files, (f) => { const r = afterFirst(f); return r ? "Apps/Aurora/" + r : ""; });
   $("#pk-remove")?.addEventListener("click", async () => {
     if (!confirm("Remove the uploaded exploit package from the server? Sticks already built are not affected.")) return;
-    try { await api("/api/usb/badavatar/package?confirm=true", { method: "DELETE" }); render(root, ctx); } catch (e) { toast(e.message, "err"); }
+    try { await api("/api/usb/badavatar/package?confirm=true", { method: "DELETE" }); render(root, ctx).catch(reportError); } catch (e) { toast(e.message, "err"); }
   });
 
   const out = $("#u-devs");
@@ -80,7 +80,7 @@ export async function render(root, ctx) {
   root.querySelectorAll("[data-delbk]").forEach((b) => (b.onclick = async () => {
     const bak = bk.backups[+b.dataset.delbk];
     if (!confirm(`Delete the backup ${bak.name}? This can't be undone.`)) return;
-    try { await api(`/api/usb/backups?name=${encodeURIComponent(bak.name)}`, { method: "DELETE" }); render(root, ctx); } catch (e) { toast(e.message, "err"); }
+    try { await api(`/api/usb/backups?name=${encodeURIComponent(bak.name)}`, { method: "DELETE" }); render(root, ctx).catch(reportError); } catch (e) { toast(e.message, "err"); }
   }));
   root.querySelectorAll("[data-restore]").forEach((b) => (b.onclick = () => {
     const bak = bk.backups[+b.dataset.restore];
@@ -136,6 +136,6 @@ export async function render(root, ctx) {
     m("#b-typed").oninput = sync;
     m("#b-no").onclick = () => modal.remove();
     m("#b-go").onclick = async () => { try { const { job } = await api("/api/usb/badavatar/start", { body: body() }); modal.remove(); ctx.openJob(job); } catch (e) { toast(e.message, "err"); } };
-    plan();
+    plan().catch(reportError);
   }
 }

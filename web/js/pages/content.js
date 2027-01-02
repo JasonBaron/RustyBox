@@ -1,6 +1,6 @@
 // Mods, homebrew, trainers, cheats, saves and patches from the Arisen Studio database, with
 // install to the console.
-import { api, el, esc, fmtBytes, fmtTime, toast } from "../util.js";
+import { api, el, esc, fmtBytes, fmtTime, toast, reportError } from "../util.js";
 
 export const title = "Content";
 
@@ -175,22 +175,22 @@ export async function render(root, ctx) {
     $("#c-console").onchange = () => {
       sessionStorage.setItem("content-console", $("#c-console").value);
       $("#c-last").textContent = "";
-      check(false);
+      check(false).catch(reportError);
       offset = 0;
-      load();
+      load().catch(reportError);
     };
-    $("#c-xfilter").onchange = () => { offset = 0; load(); };
+    $("#c-xfilter").onchange = () => { offset = 0; load().catch(reportError); };
     $("#c-xscan").onclick = () => check(false,true);
   }
   if (indexed) {
-    $("#c-filter").onchange = () => { offset = 0; load(); };
+    $("#c-filter").onchange = () => { offset = 0; load().catch(reportError); };
     $("#c-scan").onclick = () => check(true,true);
   }
   $("#c-refresh").onclick = async () => { try { const { job } = await api("/api/content/refresh", { method: "POST" }); ctx.openJob(job); } catch (e) { toast(e.message, "err"); } };
-  root.querySelectorAll("[data-kind]").forEach((b) => (b.onclick = () => { kind = b.dataset.kind; ctx.params?.set("kind", kind); sessionStorage.setItem("content-kind", kind); render(root, ctx); }));
+  root.querySelectorAll("[data-kind]").forEach((b) => (b.onclick = () => { kind = b.dataset.kind; ctx.params?.set("kind", kind); sessionStorage.setItem("content-kind", kind); render(root, ctx).catch(reportError); }));
   $("#c-q").value = q;
-  let t; $("#c-q").oninput = (e) => { clearTimeout(t); t = setTimeout(() => { q = e.target.value; offset = 0; load(); }, 250); };
-  $("#c-owned").onchange = (e) => { owned = e.target.checked; sessionStorage.setItem("content-owned", owned ? "1" : "0"); offset = 0; load(); };
+  let t; $("#c-q").oninput = (e) => { clearTimeout(t); t = setTimeout(() => { q = e.target.value; offset = 0; load().catch(reportError); }, 250); };
+  $("#c-owned").onchange = (e) => { owned = e.target.checked; sessionStorage.setItem("content-owned", owned ? "1" : "0"); offset = 0; load().catch(reportError); };
   $("#c-blurb").textContent = KINDS.find((k) => k[0] === kind)[2] + (indexed ? " Local checks run hourly. Checks cover file structure and integrity only." : "");
 
   async function load(more = false) {
@@ -215,7 +215,7 @@ export async function render(root, ctx) {
     const head = more ? "" : `<div class="muted" style="margin:8px 2px">${r.total} item${r.total === 1 ? "" : "s"}${indexed && !filter && !xbox ? ` · ${r.downloaded} validated · ${r.issues || 0} with issues${hasXbox && (r.inventory?.scanned || r.installed) ? ` · ${r.installed} installed · ${r.updates} update${r.updates === 1 ? "" : "s"}` : ""}` : ""}</div>`;
     if (!more) out.innerHTML = head + `<div class="card pkg-card"><table class="pkg-table"><thead><tr><th>${kind === "homebrew" ? "Package" : "Game &amp; content"}</th>${indexed ? "<th>Local files</th>" : ""}${hasXbox ? "<th>Xbox</th>" : ""}<th>Action</th></tr></thead><tbody id="c-rows">${rows || `<tr><td class="muted">Nothing matches.</td></tr>`}</tbody></table>${r.total > offset + r.items.length ? `<div style="margin-top:8px"><button class="btn" id="c-more">Show more</button></div>` : ""}</div>`;
     else { $("#c-rows").insertAdjacentHTML("beforeend", rows); $("#c-more")?.remove(); if (r.total > offset + r.items.length) $("#c-list .card").insertAdjacentHTML("beforeend", `<div style="margin-top:8px"><button class="btn" id="c-more">Show more</button></div>`); }
-    $("#c-more")?.addEventListener("click", () => { offset += 60; load(true); });
+    $("#c-more")?.addEventListener("click", () => { offset += 60; load(true).catch(reportError); });
     out.querySelectorAll("tr[data-id]").forEach((tr) => {
       tr.querySelectorAll("[data-delete]").forEach(b => b.onclick = async () => {
         const body = {id:tr.dataset.id, key:b.dataset.delete};
@@ -276,7 +276,7 @@ export async function render(root, ctx) {
     modal.querySelectorAll("[data-file]").forEach(s=>s.onchange = plan);
     m("#in-c").onchange = plan; m("#in-no").onclick = () => modal.remove();
     m("#in-go").onclick = async () => { try { const { job } = await api("/api/content/install/start", { body: body() }); modal.remove(); ctx.openJob(job); } catch (e) { toast(e.message, "err"); } };
-    plan();
+    plan().catch(reportError);
   }
 
   function keepDialog(id) {
@@ -295,7 +295,7 @@ export async function render(root, ctx) {
     };
   }
 
-  load();
-  if (indexed) check(true);
-  if (hasXbox) check(false);
+  load().catch(reportError);
+  if (indexed) check(true).catch(reportError);
+  if (hasXbox) check(false).catch(reportError);
 }

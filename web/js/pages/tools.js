@@ -1,4 +1,4 @@
-import { esc } from "../util.js";
+import { esc, reportError } from "../util.js";
 import { pickFolder } from "../picker.js";
 import { openConvert } from "../convert.js";
 
@@ -16,6 +16,6 @@ export async function render(root, ctx) {
     const folder = await pickFolder();
     if (!folder) return;
     root.querySelector("#mk-path").textContent = folder;
-    openConvert({ op: "create", sourceFolder: folder, title: "Create ISO", onStarted: (job) => ctx.openJob(job) });
+    openConvert({ op: "create", sourceFolder: folder, title: "Create ISO", onStarted: (job) => ctx.openJob(job) }).catch(reportError);
   };
 }

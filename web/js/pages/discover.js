@@ -2,7 +2,7 @@
 // perspective, series, franchise, developer, engine, keyword, age rating, years, ratings,
 // multiplayer), open a game for everything IGDB knows, and send it to the wanted list or straight
 // to a download (which then converts to GOD and lands in your library).
-import { api, el, esc, toast } from "../util.js";
+import { api, el, esc, toast, reportError } from "../util.js";
 import { searchDialog } from "../grab-ui.js";
 
 export const title = "Discover";
@@ -254,7 +254,7 @@ export async function render(root, ctx) {
     page = 1; save(); drawActive();
     if (panel && open) drawPanel();
     $("#d-sort").value = f.sort; $("#d-q").value = f.q;
-    load(false);
+    load(false).catch(reportError);
   }
 
   // Refresh just the status badges of what's on screen (after adding or grabbing something).
@@ -270,14 +270,14 @@ export async function render(root, ctx) {
   $("#d-q").value = f.q; $("#d-sort").value = f.sort;
   $("#d-q").oninput = (e) => { f.q = e.target.value.trim(); clearTimeout(timer); timer = setTimeout(() => changed(false), 350); };
   $("#d-sort").onchange = (e) => { f.sort = e.target.value; changed(false); };
-  $("#d-more").onclick = () => { page++; load(true); };
-  root.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => { view = b.dataset.view; save(); layout(); $("#d-grid").innerHTML = ""; page = 1; load(false); }));
+  $("#d-more").onclick = () => { page++; load(true).catch(reportError); };
+  root.querySelectorAll("[data-view]").forEach((b) => (b.onclick = () => { view = b.dataset.view; save(); layout(); $("#d-grid").innerHTML = ""; page = 1; load(false).catch(reportError); }));
   $("#d-filters").onclick = () => { open = !open; $("#d-panel").classList.toggle("hidden", !open); $("#d-filters").setAttribute("aria-expanded", String(open)); if (open) drawPanel(); save(); };
   $("#d-random").onclick = async () => {
-    try { const r = await api(`/api/discover/random?${query()}`); if (r.id) detail(r.id, refreshStatuses); else toast("Nothing matches those filters", "info"); } catch (e) { toast(e.message, "err"); }
+    try { const r = await api(`/api/discover/random?${query()}`); if (r.id) detail(r.id, refreshStatuses).catch(reportError); else toast("Nothing matches those filters", "info"); } catch (e) { toast(e.message, "err"); }
   };
   if (open) { $("#d-panel").classList.remove("hidden"); $("#d-filters").setAttribute("aria-expanded", "true"); drawPanel(); }
-  layout(); drawActive(); load(); loadCounts();
+  layout(); drawActive(); load().catch(reportError); loadCounts().catch(reportError);
 
   // ── A game's page ──
   // Choosing something on a game's page filters the list to just that.
@@ -365,7 +365,7 @@ export async function render(root, ctx) {
       q("#dt-best").onclick = () => act("best");
       q("#dt-want").onclick = () => act("add");
       q("#dt-search").onclick = async () => {
-        try { const r = await api(`/api/discover/${g.id}/grab`, { body: { mode: "add" } }); searchDialog({ id: r.wanted_id, name: g.name }, () => show(g.id)); } catch (e) { toast(e.message, "err"); }
+        try { const r = await api(`/api/discover/${g.id}/grab`, { body: { mode: "add" } }); searchDialog({ id: r.wanted_id, name: g.name }, () => show(g.id)).catch(reportError); } catch (e) { toast(e.message, "err"); }
       };
       q("#dt-msg").textContent = "";
       // More from the same series, franchise and developer, loaded after the page is up.
@@ -383,6 +383,6 @@ export async function render(root, ctx) {
         } catch { /* the shelves are a bonus */ }
       }
     }
-    show(id);
+    show(id).catch(reportError);
   }
 }

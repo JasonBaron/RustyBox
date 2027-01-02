@@ -61,9 +61,9 @@ jobs:
       - name: Measure browser code for SonarQube
         run: |
           docker run --rm -v "$PWD:/src:ro" -w /src node:24-bookworm-slim \
-            node --test --experimental-test-coverage --test-coverage-include='web/js/**/*.js' --test-coverage-include='scripts/*.mjs' \
+            sh scripts/test-web.sh --experimental-test-coverage --test-coverage-include='web/js/**/*.js' --test-coverage-include='scripts/*.mjs' \
             --test-reporter=spec --test-reporter-destination=stderr \
-            --test-reporter=lcov --test-reporter-destination=stdout tests/*.mjs > lcov.info
+            --test-reporter=lcov --test-reporter-destination=stdout > lcov.info
           grep -q '^SF:web/js/jobs.js$' lcov.info
           grep -q '^SF:scripts/app-covers.mjs$' lcov.info
           grep -q '^DA:' lcov.info

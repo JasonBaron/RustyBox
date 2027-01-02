@@ -18,6 +18,18 @@ export function toast(msg, kind = "info", ms = 5000) {
   setTimeout(() => t.remove(), ms);
 }
 
+// Last resort for actions started by an event or timer without a caller to await them.
+export function reportError(error) {
+  toast(error?.message || "Action failed. Please try again.", "err");
+}
+
+export function trimSlashes(value) {
+  let first = 0, end = value.length;
+  while (value[first] === "/") first++;
+  while (end > first && value[end - 1] === "/") end--;
+  return value.slice(first, end);
+}
+
 export function fmtBytes(n) {
   if (n == null) return "";
   const u = ["B", "KB", "MB", "GB", "TB"];

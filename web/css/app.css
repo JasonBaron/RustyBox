@@ -385,3 +385,14 @@ a.stat:hover { border-color: var(--accent); }
   .art-editor { grid-template-columns: minmax(0,1fr); }
   .art-preview { width: 120px; justify-self: center; }
 }
+
+.help-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.help-grid .card { margin: 0; }
+.help-grid a { font-weight: 600; }
+.help-grid p { margin: 4px 0 14px; line-height: 1.5; }
+.help-grid div:last-child p { margin-bottom: 0; }
