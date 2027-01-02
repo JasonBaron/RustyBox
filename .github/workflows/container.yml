@@ -43,6 +43,27 @@ jobs:
       - name: Trivy source and Rust dependency scan
         run: ./scripts/scan-release.sh
 
+      - name: Scan Rust with Clippy
+        shell: bash
+        run: |
+          set -o pipefail
+          ./scripts/clippy.sh 2>&1 | tee "$RUNNER_TEMP/clippy.log"
+
+      - name: Summarize Clippy diagnostics
+        if: always()
+        shell: bash
+        run: |
+          report="$RUNNER_TEMP/clippy.log"
+          if [[ -f "$report" ]]; then
+            {
+              echo '### Rust Clippy'
+              echo 'Correctness and suspicious lints block publication. Other warnings are advisory.'
+              echo '~~~text'
+              grep -E ':[0-9]+:[0-9]+: (warning|error)' "$report" || true
+              echo '~~~'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Test Rust and browser code
         run: ./scripts/test-docker.sh
 

@@ -4,6 +4,10 @@ See [preview and release](fork-deployment.md) for the commands. The automated su
 
 Record the build revision, platform, steps, expected result, observed result and redacted job details. Separate application health, file validation, console readback and successful launch. A passing health check alone proves only that the HTTP server answered.
 
+## Rust lint checks
+
+Run `./scripts/clippy.sh` from the repository root with Docker. The container workflow runs this check before testing and publishing. It uses the locked dependencies and covers every workspace target, including tests. Clippy correctness and suspicious lints fail the build. Other warnings appear in the Actions summary for review.
+
 ## Alpha 8 browser checks
 
 Run the web tests from the repository root with Node 24 and npm, or use Docker.
