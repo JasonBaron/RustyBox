@@ -2,7 +2,7 @@
 //! only a lookup key. It never becomes a source path for filesystem operations.
 use super::*;
 use console::deployment::SourceRef;
-use sha1::{Digest, Sha1};
+use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     io::Read,
@@ -49,6 +49,7 @@ struct File {
     file_size_bytes: u64,
     last_modified: Option<String>,
     sha1_hash: Option<String>,
+    sha256_hash: Option<String>,
     category: Option<String>,
     missing_from_fs: bool,
 }
@@ -191,6 +192,7 @@ impl Catalog {
                     bytes,
                     modified: f.last_modified.clone(),
                     sha1: f.sha1_hash.clone().filter(|s| !s.is_empty()),
+                    sha256: f.sha256_hash.clone().filter(|s| !s.is_empty()),
                 }),
             };
             self.entries

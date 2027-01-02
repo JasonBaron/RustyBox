@@ -83,7 +83,7 @@ the same inventory filtered to the first library.
    different destination roots or layouts.
 2. Review the package paths, scratch estimate and readback time. The estimate
    assumes 4 MiB/s. Verification reads matching-size files in full and compares
-   SHA-1. Conversion may take additional time and runs again during repair.
+   SHA-256. Conversion may take additional time and runs again during repair.
    The default writes only local job history. **Update RustyBox.json** opts in
    to saving verified entries and clearing missing or differing entries for
    the selected packages. Valid interrupted index updates can be recovered on
@@ -257,8 +257,15 @@ queued transfers on the same console. Stopping a transfer keeps completed files.
    address or planned source or destination changed, review a new plan from
    **Console**. A partial conversion starts over.
 
+After upgrading, reload the console page and reselect any pending RomM
+items if their previous selection is stale. RustyBox now derives the internal
+item ID from SHA-256. For non-ZIP downloads it checks a supplied
+`sha256_hash` first and only uses `sha1_hash` when SHA-256 is absent.
+A mismatch stops the transfer. ZIP hashes can describe the extracted
+payload, so they are not applied to the archive bytes.
+
 **Keep converted GOD files if the transfer fails** is optional for RomM API
-files with a modification timestamp or SHA-1. RustyBox computes a SHA-256
+files with a modification timestamp or a supplied SHA-256 or SHA-1 checksum. RustyBox computes a SHA-256
 digest of the generated tree and holds an exclusive lock during use.
 A failed upload can reuse the conversion for 24 hours. Retry checks the tree
 again and checks the file version with RomM. Successful jobs remove their output.

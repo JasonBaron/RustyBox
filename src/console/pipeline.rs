@@ -118,10 +118,7 @@ fn retry_key(w: &Work) -> Option<String> {
     use sha2::{Digest, Sha256};
     let sel = w.romm.as_ref()?;
     let tid = w.expected_title_id.as_deref()?;
-    if !super::is_title_id(tid)
-        || (sel.download.modified.as_deref().unwrap_or("").is_empty()
-            && sel.download.sha1.is_none())
-    {
+    if !super::is_title_id(tid) || !sel.download.versioned() {
         return None;
     }
     let identity = serde_json::json!([

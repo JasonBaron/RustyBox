@@ -4,9 +4,9 @@ use super::{
     ftp::{Ftp, ftp_path},
     paths,
 };
-use crate::{convert::Ctl, error::Error, transfer::Loc};
+use crate::{convert::Ctl, error::Error, transfer::Loc, xbox::xiso::audit::hex};
 use serde::{Deserialize, Serialize};
-use sha1::{Digest, Sha1};
+use sha2::{Digest, Sha256};
 use std::{
     io::Write,
     path::PathBuf,
@@ -28,7 +28,11 @@ pub struct FileRecord {
     pub recorded_at_ns: u64,
     pub destination: String,
     pub bytes: u64,
+    /// Only present when reading a historical v1 manifest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_sha1: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_sha256: Option<String>,
     #[serde(default)]
     pub source_crc32: Option<String>,
     #[serde(default)]
@@ -72,9 +76,9 @@ fn save(path: &Option<PathBuf>, m: &mut Manifest) -> Result<(), Error> {
     }
     Ok(())
 }
-fn source_hash(src: &Loc, path: &str, bytes: u64, ctl: &Ctl) -> Result<(Sha1, u32), Error> {
+fn source_hash(src: &Loc, path: &str, bytes: u64, ctl: &Ctl) -> Result<(Sha256, u32), Error> {
     let mut crc = crc32fast::Hasher::new();
-    let mut hash = Sha1::new();
+    let mut hash = Sha256::new();
     let mut off = 0;
     while off < bytes {
         ctl.check()?;
@@ -91,7 +95,7 @@ fn source_hash(src: &Loc, path: &str, bytes: u64, ctl: &Ctl) -> Result<(Sha1, u3
     }
     Ok((hash, crc.finalize()))
 }
-struct HashWriter(Sha1);
+struct HashWriter(Sha256);
 impl Write for HashWriter {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         self.0.update(bytes);
@@ -150,7 +154,7 @@ fn verify(
         return Ok(("checksum_verified", "ftp_xcrc"));
     }
     if require_checksum || force_readback {
-        let mut writer = HashWriter(Sha1::new());
+        let mut writer = HashWriter(Sha256::new());
         let job = ftp.job_id;
         let mut meter = Meter::new();
         eprintln!(
@@ -161,14 +165,14 @@ fn verify(
             meter.tick(job, "readback", done, bytes);
             ctl.check()
         })?;
-        if n != bytes || format!("{:x}", writer.0.finalize()) != hash {
+        if n != bytes || hex(&writer.0.finalize()) != hash {
             return Err(Error::coded(
                 409,
                 "CHECKSUM_MISMATCH",
                 format!("Checksum verification failed: {path}"),
             ));
         }
-        return Ok(("checksum_verified", "sha1_readback"));
+        return Ok(("checksum_verified", "sha256_readback"));
     }
     Ok(("size_checked", "ftp_listing"))
 }
@@ -256,7 +260,7 @@ pub fn audit(
                 let from = format!("{}/{rel}", base.trim_end_matches('/'));
                 let stamp = checksums::stamp(src, &from, file.size);
                 let (hash, crc) = source_hash(src, &from, file.size, ctl)?;
-                let hash = format!("{:x}", hash.finalize());
+                let hash = hex(&hash.finalize());
                 let check = verify(ftp, &path, file.size, (&hash, crc), true, true, ctl);
                 if stamp != checksums::stamp(src, &from, file.size) {
                     return Err(Error::conflict(format!(
@@ -379,7 +383,7 @@ pub fn send_selected(
         serde_json::json!({"event":"ftp_transfer_started","job":ftp.job_id,"files":files.len(),"source_bytes":total,"upload_bytes":upload_bytes,"overwrite":overwrite})
     );
     let mut manifest = Manifest {
-        version: 1,
+        version: 2,
         source_ref: ftp.source_ref.clone(),
         destination: dest.clone(),
         state: "incomplete".into(),
@@ -401,6 +405,7 @@ pub fn send_selected(
                 },
                 bytes: e.size,
                 source_sha1: None,
+                source_sha256: None,
                 source_crc32: None,
                 verification_method: None,
                 verification: "pending".into(),
@@ -415,7 +420,7 @@ pub fn send_selected(
         identity.push('\0');
         identity.push_str(package);
     }
-    let key = format!("{:x}", Sha1::digest(identity.as_bytes()));
+    let key = hex(&Sha256::digest(identity.as_bytes()));
     let manifest_path = ftp
         .manifest_dir
         .as_ref()
@@ -451,8 +456,8 @@ pub fn send_selected(
                 for prev in &manifest.files[..index] {
                     ctl.check()?;
                     let (sha, crc) = source_hash(src, &prev.source, prev.bytes, ctl)?;
-                    let hash = format!("{:x}", sha.finalize());
-                    if prev.source_sha1.as_ref() != Some(&hash) {
+                    let hash = hex(&sha.finalize());
+                    if prev.source_sha256.as_ref() != Some(&hash) {
                         return Err(Error::conflict(
                             "A completed source file changed while paused",
                         ));
@@ -503,14 +508,14 @@ pub fn send_selected(
                     &format!("Hashing {from}"),
                 );
                 let (sha, crc) = source_hash(src, &from, bytes, ctl)?;
-                (format!("{:x}", sha.finalize()), crc)
+                (hex(&sha.finalize()), crc)
             };
             if stamp != checksums::stamp(src, &from, bytes) {
                 return Err(Error::conflict(format!(
                     "Source changed while hashing {from}"
                 )));
             }
-            manifest.files[index].source_sha1 = Some(hash.clone());
+            manifest.files[index].source_sha256 = Some(hash.clone());
             manifest.files[index].source_crc32 = Some(format!("{crc:08X}"));
             let mut success = false;
             for attempt in 0..=ftp.options.retries {
@@ -589,7 +594,7 @@ pub fn send_selected(
                     cache.invalidate(rel)?;
                     let temp = paths::temporary(&remote);
                     let mut off = 0;
-                    let mut uploaded_hash = Sha1::new();
+                    let mut uploaded_hash = Sha256::new();
                     let mut ready = false;
                     let mut recovery = "new";
                     if let Some(part) = ftp.stat(&temp)? {
@@ -601,7 +606,7 @@ pub fn send_selected(
                         }
                         if part.size > 0 && part.size <= bytes {
                             let (prefix, prefix_crc) = source_hash(src, &from, part.size, ctl)?;
-                            let prefix_hash = format!("{:x}", prefix.clone().finalize());
+                            let prefix_hash = hex(&prefix.clone().finalize());
                             match verify(
                                 ftp,
                                 &temp,
@@ -698,7 +703,7 @@ pub fn send_selected(
                     if !ready {
                         ftp.store_finish()?;
                     }
-                    if format!("{:x}", uploaded_hash.finalize()) != hash {
+                    if hex(&uploaded_hash.finalize()) != hash {
                         return Err(Error::conflict(format!(
                             "Source changed while sending {from}"
                         )));
@@ -1042,7 +1047,7 @@ mod tests {
             || serde_json::from_slice::<serde_json::Value>(&fs::read(&receipt).unwrap()).unwrap();
         assert_eq!(book()["files"].as_object().unwrap().len(), 4);
         assert_eq!(book()["files"][data]["bytes"], 5);
-        assert_eq!(book()["files"][data]["method"], "sha1_readback");
+        assert_eq!(book()["files"][data]["method"], "sha256_readback");
         assert!(book()["files"][data].get("stamp").is_none());
         let orig = fs::read(&receipt).unwrap();
         let hit = transfer(&mut ftp, first, false).unwrap();
@@ -1059,8 +1064,8 @@ mod tests {
         assert_eq!((sent.reused, sent.files), (1, 1));
         assert_eq!(fs::read(disk.join(data)).unwrap(), b"other");
         assert_eq!(
-            book()["files"][data]["sha1"],
-            format!("{:x}", Sha1::digest(b"other"))
+            book()["files"][data]["sha256"],
+            hex(&Sha256::digest(b"other"))
         );
         assert_eq!(book()["files"].as_object().unwrap().len(), 4);
         assert_eq!(
@@ -1077,7 +1082,7 @@ mod tests {
         assert_eq!(fs::read(disk.join(data)).unwrap(), b"wrong");
         assert_eq!(transfer(&mut ftp, first, true).unwrap().files, 1);
         let mut changed = book();
-        changed["files"][data]["sha1"] = serde_json::json!("0".repeat(40));
+        changed["files"][data]["sha256"] = serde_json::json!("0".repeat(64));
         fs::write(&receipt, serde_json::to_vec(&changed).unwrap()).unwrap();
         let checked = transfer(&mut ftp, first, false).unwrap();
         assert_eq!(
@@ -1085,8 +1090,8 @@ mod tests {
             (1, 1, 0)
         );
         assert_ne!(
-            book()["files"][data]["sha1"],
-            changed["files"][data]["sha1"]
+            book()["files"][data]["sha256"],
+            changed["files"][data]["sha256"]
         );
         fs::write(&receipt, b"foreign").unwrap();
         assert!(transfer(&mut ftp, first, true).is_err());
@@ -1128,6 +1133,68 @@ mod tests {
         assert_eq!((sent.reused, sent.files, sent.checksum_verified), (8, 1, 1));
         let sent = ctl(|ctl| send(&mut ftp, &src, "game", dest, false, ctl)).unwrap();
         assert_eq!((sent.reused, sent.files), (9, 0));
+    }
+
+    #[test]
+    fn legacy_receipt_needs_fresh_verification_before_reuse() {
+        use std::fs;
+        let (root, _server, mut ftp) = fixture("legacy_receipt", fake::Quirks::default());
+        let dest = "/Hdd1/GOD/ABC12345";
+        let src = Loc::Local(root.join("source"));
+        let disk = root.join("server/Hdd1/GOD/ABC12345");
+        for base in [root.join("source/game"), disk.clone()] {
+            fs::create_dir_all(base.join("00007000")).unwrap();
+            fs::write(base.join("00007000/header"), b"abc").unwrap();
+        }
+        let receipt = disk.join("RustyBox.json");
+        let legacy = serde_json::json!({
+            "bytes":3, "sha1":"a9993e364706816aba3e25717850c26c9cd0d89d",
+            "crc32":"352441C2","method":"sha1_readback","checked_at":1
+        });
+        let old = serde_json::json!({
+            "application":"rustybox-god","version":1,"title_id":"ABC12345",
+            "files":{"00007000/header":legacy,"00007000/other":legacy}
+        });
+        fs::write(&receipt, serde_json::to_vec(&old).unwrap()).unwrap();
+        ftp.reuse_checksums = true;
+        let run = |f: &mut Ftp| ctl(|c| send(f, &src, "game", dest, false, c));
+        let first = run(&mut ftp).unwrap();
+        assert_eq!(
+            (first.files, first.reused, first.checksum_verified),
+            (0, 0, 1)
+        );
+        let book: serde_json::Value = serde_json::from_slice(&fs::read(&receipt).unwrap()).unwrap();
+        let file = &book["files"]["00007000/header"];
+        assert_eq!(book["version"], 2);
+        assert_eq!(
+            file["sha256"],
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert!(file.get("sha1").is_none());
+        assert_eq!(file["method"], "sha256_readback");
+        assert_eq!(book["files"]["00007000/other"], legacy);
+        let next = run(&mut ftp).unwrap();
+        assert_eq!((next.files, next.reused), (0, 1));
+
+        // Ambiguous records must fail closed, even if the private copy still matches.
+        let mut invalid = book;
+        invalid["files"]["00007000/header"]["sha1"] = legacy["sha1"].clone();
+        let bad = serde_json::to_vec(&invalid).unwrap();
+        fs::write(&receipt, &bad).unwrap();
+        assert!(run(&mut ftp).is_err());
+        assert_eq!(fs::read(receipt).unwrap(), bad);
+    }
+
+    #[test]
+    fn v1_manifest_is_still_readable_without_relabelling_the_digest() {
+        let row: FileRecord = serde_json::from_value(serde_json::json!({
+            "source":"game","destination":"/Hdd1/GOD/game","bytes":3,
+            "source_sha1":"a9993e364706816aba3e25717850c26c9cd0d89d",
+            "verification":"checksum_verified","attempts":1,"error":null
+        }))
+        .unwrap();
+        assert!(row.source_sha1.is_some());
+        assert!(row.source_sha256.is_none());
     }
 
     #[test]

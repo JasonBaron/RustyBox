@@ -4,9 +4,9 @@ use super::{
     ftp::{Ftp, file_name},
     is_title_id, paths,
 };
-use crate::{error::Error, transfer::Loc};
+use crate::{error::Error, transfer::Loc, xbox::xiso::audit::hex};
 use serde::{Deserialize, Serialize};
-use sha1::{Digest, Sha1};
+use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
 const NAME: &str = "RustyBox.json";
@@ -44,7 +44,11 @@ pub fn stamp(_: &Loc, _: &str, _: u64) -> Option<Stamp> {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 struct Entry {
     bytes: u64,
-    sha1: String,
+    // Legacy entries survive multi-disc merges but never authorize a fast skip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sha1: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sha256: Option<String>,
     crc32: String,
     method: String,
     checked_at: u64,
@@ -58,8 +62,16 @@ impl Entry {
             ..self.clone()
         }
     }
+    fn valid_hash(&self, version: u32) -> bool {
+        let (hash, len) = match (&self.sha1, &self.sha256) {
+            (Some(v), None) if self.method != "sha256_readback" => (v, 40),
+            (None, Some(v)) if version == 2 && self.method != "sha1_readback" => (v, 64),
+            _ => return false,
+        };
+        hash.len() == len && hash.bytes().all(|c| c.is_ascii_hexdigit())
+    }
     fn verified(&self) -> bool {
-        matches!(self.method.as_str(), "ftp_xcrc" | "sha1_readback")
+        matches!(self.method.as_str(), "ftp_xcrc" | "sha256_readback")
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -73,14 +85,13 @@ impl Book {
     fn decode(bytes: &[u8], title: &str) -> Result<Self, Error> {
         let b: Self = serde_json::from_slice(bytes)?;
         if b.application != "rustybox-god"
-            || b.version != 1
+            || !matches!(b.version, 1 | 2)
             || b.title_id != title
             || b.files.iter().any(|(rel, e)| {
                 rel.starts_with('/')
                     || rel.contains('\\')
                     || rel.split('/').any(|v| matches!(v, "" | "." | ".."))
-                    || e.sha1.len() != 40
-                    || !e.sha1.bytes().all(|c| c.is_ascii_hexdigit())
+                    || !e.valid_hash(b.version)
                     || e.crc32.len() != 8
                     || u32::from_str_radix(&e.crc32, 16).is_err()
             })
@@ -125,13 +136,13 @@ impl Cache {
             .filter(|_| enabled && is_title_id(&title))
             .map(|dir| {
                 dir.join("checksums").join(format!(
-                    "{:x}.json",
-                    Sha1::digest(dest.to_ascii_lowercase().as_bytes())
+                    "{}.json",
+                    hex(&Sha256::digest(dest.to_ascii_lowercase().as_bytes()))
                 ))
             });
         let mut local = Book {
             application: "rustybox-god".into(),
-            version: 1,
+            version: 2,
             title_id: title.clone(),
             files: BTreeMap::new(),
         };
@@ -142,6 +153,7 @@ impl Cache {
                 && let Ok(b) = Book::decode(&bytes, &title)
             {
                 local = b;
+                local.version = 2;
             }
             prior = read(ftp, &remote, &title)?;
             // Validate every artifact before changing anything. A partial upload
@@ -173,17 +185,17 @@ impl Cache {
     pub fn hashes(&self, rel: &str, stamp: &Option<Stamp>, bytes: u64) -> Option<(String, u32)> {
         let entry = self.local.files.get(rel)?;
         (stamp.is_some() && entry.stamp == *stamp && entry.bytes == bytes).then_some((
-            entry.sha1.clone(),
+            entry.sha256.clone()?,
             u32::from_str_radix(&entry.crc32, 16).ok()?,
         ))
     }
-    pub fn matches(&self, rel: &str, bytes: u64, sha1: &str, crc: u32) -> bool {
+    pub fn matches(&self, rel: &str, bytes: u64, sha256: &str, crc: u32) -> bool {
         let Some(entry) = self.local.files.get(rel) else {
             return false;
         };
         entry.verified()
             && entry.bytes == bytes
-            && entry.sha1 == sha1
+            && entry.sha256.as_deref() == Some(sha256)
             && entry.crc32 == format!("{crc:08X}")
             && self.prior.as_ref().and_then(|p| p.files.get(rel)) == Some(&entry.public())
     }
@@ -211,7 +223,7 @@ impl Cache {
         &mut self,
         rel: &str,
         bytes: u64,
-        sha1: &str,
+        sha256: &str,
         crc: u32,
         method: &str,
         stamp: Option<Stamp>,
@@ -228,7 +240,8 @@ impl Cache {
         } else {
             Entry {
                 bytes,
-                sha1: sha1.into(),
+                sha1: None,
+                sha256: Some(sha256.into()),
                 crc32: format!("{crc:08X}"),
                 method: method.into(),
                 checked_at: crate::jobs::now(),
@@ -250,6 +263,7 @@ impl Cache {
             files: BTreeMap::new(),
             ..self.local.clone()
         });
+        next.version = 2;
         for name in &self.touched {
             if let Some(entry) = self.local.files.get(name) {
                 next.files.insert(name.clone(), entry.public());

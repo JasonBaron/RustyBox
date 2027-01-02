@@ -168,7 +168,7 @@ impl Catalog {
         for (path, hit) in &mut self.entries {
             if let Some(hit) = hit
                 && let Some(file) = &hit.remote
-                && (file.modified.is_some() || file.sha1.is_some())
+                && file.versioned()
                 && let Some(Some(prev)) = old.entries.remove(path)
                 && prev.remote == hit.remote
             {
@@ -194,7 +194,7 @@ impl Catalog {
                 };
                 // Negative, JS-safe IDs never alias SQLite rows. Include the
                 // version and member so stale selections cannot change discs.
-                let hash = Sha1::digest(
+                let hash = Sha256::digest(
                     json!([
                         self.key,
                         d,

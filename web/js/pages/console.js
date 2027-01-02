@@ -433,7 +433,7 @@ export async function render(root, ctx) {
       batches.get(key).push(row);
     }
     const modal = el(`<div class="modal-bg"><div class="modal wide"><header>${repair ? "Review repair" : "Verify selected"} · ${esc(cur.name)}</header>
-      <div class="body"><p>Read every existing file and compare its SHA-1 with the selected GOD source. Missing and different files appear in Jobs. ${repair ? "Review that report before starting the repair." : "No game files will change."}</p>
+      <div class="body"><p>Read every existing file and compare its SHA-256 with the selected GOD source. Missing and different files appear in Jobs. ${repair ? "Review that report before starting the repair." : "No game files will change."}</p>
       <label class="field" ${batches.size === 1 ? "hidden" : ""}>Check one folder and layout per job<select>${[...batches].map(([key,rows]) => `<option value="${esc(key)}">${esc(key)} (${rows.length} discs)</option>`).join("")}</select></label>
       <div class="checks"></div>
       <label class="check"><input type="checkbox"><span>Update RustyBox.json in each title folder<small>Save fresh matches and clear missing or differing entries for these packages. Leave unchecked for a read-only report.</small></span></label>

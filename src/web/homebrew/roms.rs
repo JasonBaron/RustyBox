@@ -134,6 +134,10 @@ fn page_rows(platform: u64, page: &Value) -> Result<Value, Error> {
                     .as_str()
                     .filter(|s| !s.is_empty())
                     .map(String::from),
+                sha256: f["sha256_hash"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .map(String::from),
             };
             if supported(&d) {
                 rows.push(json!({"name":rom["name"],"download":d}))

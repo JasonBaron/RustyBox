@@ -232,6 +232,8 @@ pub fn parse(bytes: &[u8]) -> Result<Torrent, Error> {
         });
     }
     let total = files.iter().map(|f| f.size).fold(0u64, u64::saturating_add);
+    // BEP 3 defines the v1 info_hash as SHA-1 of these exact bencoded bytes.
+    // This is a swarm identifier only. It cannot establish trust in a download.
     let hash = Sha1::digest(&bytes[a..z]);
     Ok(Torrent {
         name,
@@ -441,15 +443,8 @@ mod tests {
             ("a/x.zip", 100)
         );
         assert_eq!((t.files[1].index, t.files[1].path.as_str()), (1, "y.iso"));
-        // The hash is that of the info dictionary's exact bytes.
-        let b = sample();
-        let a = b.windows(4).position(|w| w == b"info").unwrap() + 4;
-        let z = b.len() - 1;
-        let want: String = Sha1::digest(&b[a..z])
-            .iter()
-            .map(|x| format!("{x:02x}"))
-            .collect();
-        assert_eq!(t.info_hash, want);
+        // Fixed vector for the raw info dictionary in sample(), excluding announce.
+        assert_eq!(t.info_hash, "62307b63f52d05f1a3497b4746f6f575204593cf");
         assert_eq!(t.info_hash.len(), 40);
     }
 

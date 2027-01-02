@@ -32,21 +32,38 @@ Authentication, source errors, conflicts and checksum mismatches are not silentl
 retried as transport errors.
 
 By default, new uploads prefer server-side XCRC when advertised and parseable, and otherwise
-receive a size check. Full SHA1 readback is selectable. Existing same-size files
-normally get XCRC or SHA1 readback before being skipped. The explicit saved-checksum option below permits historical evidence. CRC32 is an accidental-corruption check, not a cryptographic proof of
-origin. Manifests record the exact method (`ftp_xcrc`, `sha1_readback`, or
-`ftp_listing`, or `saved_index`) and retain a source SHA1 and CRC32.
+receive a size check. Full SHA-256 readback is selectable. Existing same-size files
+normally get XCRC or SHA-256 readback before being skipped. The explicit saved-checksum option below permits historical evidence. CRC32 is an accidental-corruption check, not a cryptographic proof of
+origin. Manifests record the exact method (`ftp_xcrc`, `sha256_readback`, or
+`ftp_listing`, or `saved_index`) and retain a source SHA-256 and CRC32.
+
+Version 2 manifests store `source_sha256` and `source_crc32`. Historical
+version 1 manifests retain their original `source_sha1` and verification method.
+An old SHA-1 value is never interpreted as a SHA-256 result.
 
 ### GOD title indexes
 
 A send to a Title ID folder stores `RustyBox.json` next to the content folders.
-The v1 document maps relative file paths to source byte lengths, SHA1, CRC32,
+The v2 document maps relative file paths to source byte lengths, SHA-256, CRC32,
 verification methods and Unix check times. Entries cover files processed by
 RustyBox. A partial receipt can coexist with untracked or missing files.
 A newly completed disc merges its entries with earlier discs. RustyBox
 checks the staged JSON by reading it back, then switches the file with
 a rollback copy. Foreign or malformed indexes and conflicting `.part` or
 `.old` files need review. Keep the prior copy until the replacement is checked.
+
+When upgrading, the first send checks existing files again. A version 1
+receipt cannot authorize a saved-checksum skip. Matching game files stay
+in place. RustyBox may update the small receipt even when it sends zero
+game bytes. Unselected discs keep their original entries until checked.
+Enable full readback to force a SHA-256 comparison even when XCRC is available.
+
+**Rollback to Alpha 7.** Alpha 7 cannot parse a v2 title receipt. Restoring
+the server configuration does not revert files on the Xbox. Before a
+downgrade, back up each affected v2 `RustyBox.json` outside the title folder.
+Move only the v2 receipt out of the way, leave game files intact and run a
+fresh verification in Alpha 7 with saved-checksum reuse off. If an index
+update was interrupted, resolve its temporary files before downgrading.
 
 A private copy under `/config/deployments/<id>/checksums/` binds source
 hashes to device, inode, size, and nanosecond modification and change times
@@ -58,7 +75,7 @@ readback bypasses both caches. No command path is taken from a title index.
 - `reuse_checksums=true` allows a skip only with matching local and remote
   records of a prior checksum verification, matching current source hashes
   and matching live name and size. A new or changed file needs XCRC or
-  SHA1 readback. Indexed mode checkpoints every eight completed files.
+  SHA-256 readback. Indexed mode checkpoints every eight completed files.
 - `repair=true` authorizes file replacement within selected game content at
   the planned path. It requires checksum verification for uploads and cannot
   be combined with `replace=true`. `checksum_readback=true` takes precedence
@@ -75,7 +92,7 @@ whole-game replacement. Saved games, DLC and updates retain their existing
 protection rules.
 
 For an interrupted upload, RustyBox compares its temporary file with the source
-prefix using XCRC or SHA1 readback. A matching prefix allows APPE to send only
+prefix using XCRC or SHA-256 readback. A matching prefix allows APPE to send only
 the remaining bytes, even when REST is unavailable. A complete matching file
 can move into place without another upload. An oversized or mismatched partial
 file or an unsupported APPE command triggers a fresh upload from byte zero.

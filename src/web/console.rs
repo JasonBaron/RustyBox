@@ -1088,7 +1088,7 @@ async fn plan_for(st: &AppState, id: u32, req: &SendReq) -> ApiResult<(Console, 
         // A local GOD can use artwork only when the indexed RomM title has one record.
         let by_title=catalog.as_ref().map(|cat|cat.api_titles()).unwrap_or_default();
         for (entry, hit) in p.entries.iter_mut().zip(sources) {
-            if let Some(w)=entry.work.as_ref().filter(|w|w.romm.as_ref().is_some_and(|s|s.download.modified.is_some()||s.download.sha1.is_some())){
+            if let Some(w)=entry.work.as_ref().filter(|w|w.romm.as_ref().is_some_and(|s|s.download.versioned())){
                 entry.retry_bytes=w.estimated_bytes;
             }
             entry.cover_rom=entry.title_id.as_ref().and_then(|t|by_title.get(t)).copied().flatten();

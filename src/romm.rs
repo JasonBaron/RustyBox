@@ -2,6 +2,7 @@
 use crate::{convert::Ctl, error::Error};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha1::{Digest, Sha1};
+use sha2::{Digest as _, Sha256};
 use std::{
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
@@ -110,6 +111,8 @@ pub(crate) struct Download {
     pub bytes: u64,
     pub modified: Option<String>,
     pub sha1: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
 }
 #[derive(Clone)]
 pub(crate) struct Selection {
@@ -163,7 +166,63 @@ pub fn agent() -> ureq::Agent {
         .timeout_write(Duration::from_secs(15))
         .build()
 }
+// A provider checksum detects transfer errors. It does not authenticate a release.
+// ZIP metadata can describe the decompressed payload, not the downloaded archive.
+enum ProviderHash<'a> {
+    Sha256(&'a str, Sha256),
+    RommSha1(&'a str, Sha1),
+}
+
+impl ProviderHash<'_> {
+    fn update(&mut self, block: &[u8]) {
+        match self {
+            Self::Sha256(_, hash) => hash.update(block),
+            Self::RommSha1(_, hash) => hash.update(block),
+        }
+    }
+
+    fn verify(self) -> Result<(), Error> {
+        let (name, expected, actual) = match self {
+            Self::Sha256(expected, hash) => (
+                "SHA-256",
+                expected,
+                crate::xbox::xiso::audit::hex(&hash.finalize()),
+            ),
+            Self::RommSha1(expected, hash) => (
+                "SHA-1",
+                expected,
+                crate::xbox::xiso::audit::hex(&hash.finalize()),
+            ),
+        };
+        if !expected.eq_ignore_ascii_case(&actual) {
+            return Err(Error::conflict(format!(
+                "RomM {name} mismatch. Refresh the catalog and check the archive."
+            )));
+        }
+        Ok(())
+    }
+}
+
 impl Download {
+    pub(crate) fn versioned(&self) -> bool {
+        self.modified.as_deref().is_some_and(|s| !s.is_empty())
+            || self.sha256.is_some()
+            || self.sha1.is_some()
+    }
+
+    fn provider_hash(&self) -> Option<ProviderHash<'_>> {
+        if crate::archive::kind(&self.path) == Some("zip") {
+            return None;
+        }
+        if let Some(expected) = &self.sha256 {
+            return Some(ProviderHash::Sha256(expected, Sha256::new()));
+        }
+        // Older RomM catalogs only supply sha1_hash. Never downgrade on mismatch.
+        self.sha1
+            .as_deref()
+            .map(|expected| ProviderHash::RommSha1(expected, Sha1::new()))
+    }
+
     fn check(&self, rom: &serde_json::Value) -> Result<(), Error> {
         let files = rom["files"]
             .as_array()
@@ -181,6 +240,7 @@ impl Download {
             && f["file_size_bytes"] == self.bytes
             && f["last_modified"].as_str() == self.modified.as_deref()
             && f["sha1_hash"].as_str().filter(|s| !s.is_empty()) == self.sha1.as_deref()
+            && f["sha256_hash"].as_str().filter(|s| !s.is_empty()) == self.sha256.as_deref()
             && f["category"].as_str().is_none_or(|s| s == "game")
         {
             return Ok(());
@@ -250,19 +310,14 @@ impl Download {
         let mut dst = std::fs::File::create_new(path)?;
         let mut buf = vec![0; 1024 * 1024];
         let mut left = self.bytes;
-        // RomM can hash the decompressed payload for ZIP files.
-        let hash = self
-            .sha1
-            .as_ref()
-            .filter(|_| crate::archive::kind(&self.path) != Some("zip"));
-        let mut digest = Sha1::new();
+        let mut hash = self.provider_hash();
         let mut last = None;
         while left > 0 {
             ctl.check()?;
             let n = left.min(buf.len() as u64) as usize;
             src.read_exact(&mut buf[..n])
                 .map_err(|_| Error::backend("RomM download was interrupted or truncated"))?;
-            if hash.is_some() {
+            if let Some(digest) = &mut hash {
                 digest.update(&buf[..n]);
             }
             dst.write_all(&buf[..n])?;
@@ -276,10 +331,8 @@ impl Download {
         if src.read(&mut buf[..1])? != 0 {
             return Err(Error::conflict("RomM download exceeded the catalog size"));
         }
-        if hash.is_some_and(|h| !h.eq_ignore_ascii_case(&format!("{:x}", digest.finalize()))) {
-            return Err(Error::conflict(
-                "RomM SHA-1 mismatch. Refresh the catalog and check the archive.",
-            ));
+        if let Some(digest) = hash {
+            digest.verify()?;
         }
         dst.sync_all()?;
         Ok(())
@@ -390,6 +443,42 @@ mod tests {
     };
 
     #[test]
+    fn prefer_sha256_and_never_fall_back_after_a_mismatch() {
+        let mut file = Download {
+            rom: 1,
+            file: 2,
+            platform: 62,
+            path: "game.iso".into(),
+            bytes: 3,
+            modified: None,
+            sha1: Some("a9993e364706816aba3e25717850c26c9cd0d89d".into()),
+            sha256: None,
+        };
+        let check = |file: &Download| {
+            let mut digest = file.provider_hash().unwrap();
+            digest.update(b"a");
+            digest.update(b"bc");
+            digest.verify()
+        };
+        assert!(check(&file).is_ok());
+        file.sha256 = Some("0".repeat(64));
+        assert!(check(&file).is_err());
+        file.sha256 =
+            Some("BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD".into());
+        file.sha1 = None;
+        assert!(file.versioned());
+        assert!(check(&file).is_ok());
+        file.path = "game.zip".into();
+        assert!(file.provider_hash().is_none());
+        file.sha256 = None;
+        assert!(!file.versioned());
+        file.path = "game.iso".into();
+        assert!(file.provider_hash().is_none());
+        file.sha1 = Some("0".repeat(40));
+        assert!(check(&file).is_err());
+    }
+
+    #[test]
     fn rejects_redirects_wrong_lengths_and_invalid_ranges() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let cfg = Config {
@@ -406,6 +495,7 @@ mod tests {
             bytes: 4,
             modified: None,
             sha1: None,
+            sha256: None,
         };
         let server = std::thread::spawn(move || {
             for response in [
