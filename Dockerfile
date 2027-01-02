@@ -22,8 +22,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends git ca-certific
     && rm -rf /var/lib/apt/lists/*
 ARG ABGX_REPO=https://github.com/WB2024/X360Forge
 ARG ABGX_REF=fdb0aeac1e81b51051ec130eef617675b9d5475c
+# Regenerate the pinned helper consistently, including config.guess and config.sub.
+# Build objects beside their sources to satisfy upstream Automake warning checks.
 RUN git clone "$ABGX_REPO" /x && cd /x && git checkout "$ABGX_REF" \
-    && cd x_tool/abgx360-src && ./configure && make -j"$(nproc)" \
+    && cd x_tool/abgx360-src \
+    && printf '\nAUTOMAKE_OPTIONS = subdir-objects\n' >> Makefile.am \
+    && autoreconf -fi && ./configure && make -j"$(nproc)" \
     && mkdir -p /out && install -m755 abgx360 /out/abgx360
 
 # ── Runtime ──────────────────────────────────────────────────────────────────
